@@ -5,6 +5,8 @@ tests replace the identity provider, not the application's authorization code.
 """
 
 import asyncio
+import base64
+import hmac
 import json
 import secrets
 import threading
@@ -338,6 +340,70 @@ async def test_microsoft_token_rejects_wrong_tenant_issuer(monkeypatch):
     with pytest.raises((JoseError, ValueError)):
         await oauth_api.decode_microsoft_id_token(
             make_token("https://login.microsoftonline.com/attacker/v2.0"))
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _hs256_token(header: dict, claims: dict, key: bytes) -> str:
+    signing_input = f"{_b64url(json.dumps(header).encode())}.{_b64url(json.dumps(claims).encode())}"
+    signature = hmac.new(key, signing_input.encode(), sha256).digest()
+    return f"{signing_input}.{_b64url(signature)}"
+
+
+@pytest.mark.parametrize("forgery", [
+    "hs256_empty_key",
+    "hs256_public_key_pem",
+    "hs256_prefixed_public_key_pem",
+    "alg_none",
+    "stripped_signature",
+    "json_serialization_empty_signatures",
+])
+async def test_microsoft_token_rejects_forged_signatures(monkeypatch, forgery):
+    """A forged Microsoft ID token must never yield claims.
+
+    Covers the JWS forgery classes in recent Authlib advisories: HMAC with an
+    empty key, HMAC keyed with the RSA public key (plain and prefixed PEM),
+    unsigned tokens, and JWS JSON serialization with an empty signature list.
+    """
+    from cryptography.hazmat.primitives import serialization
+
+    tenant = "11111111-1111-1111-1111-111111111111"
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+    public_jwk.update({"kid": "test-key", "use": "sig", "alg": "RS256"})
+    public_pem = private_key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"keys": [public_jwk]}))
+    monkeypatch.setattr(oauth_api.httpx, "AsyncClient",
+                        lambda *args, **kwargs: real_client(transport=transport))
+    monkeypatch.setattr(oauth_api, "MS_CLIENT_ID", "test-client")
+    monkeypatch.setattr(oauth_api, "MS_TENANT_ID", "common")
+
+    claims = {"iss": f"https://login.microsoftonline.com/{tenant}/v2.0", "tid": tenant,
+              "sub": "attacker-subject", "aud": "test-client",
+              "exp": int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp())}
+    genuine = jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": "test-key"})
+    genuine_header, genuine_payload, _ = genuine.split(".")
+
+    if forgery == "hs256_empty_key":
+        token = _hs256_token({"alg": "HS256", "kid": "test-key"}, claims, b"")
+    elif forgery == "hs256_public_key_pem":
+        token = _hs256_token({"alg": "HS256", "kid": "test-key"}, claims, public_pem)
+    elif forgery == "hs256_prefixed_public_key_pem":
+        token = _hs256_token({"alg": "HS256", "kid": "test-key"}, claims, b"\n" + public_pem)
+    elif forgery == "alg_none":
+        token = f"{_b64url(json.dumps({'alg': 'none', 'kid': 'test-key'}).encode())}.{genuine_payload}."
+    elif forgery == "stripped_signature":
+        token = f"{genuine_header}.{genuine_payload}."
+    else:
+        token = json.dumps({"payload": genuine_payload, "signatures": []})
+
+    # The callback treats exactly these as a failed sign-in; anything else would be a 500.
+    with pytest.raises((JoseError, ValueError, jwt.InvalidTokenError)):
+        await oauth_api.decode_microsoft_id_token(token)
 
 
 @pytest.mark.parametrize("endpoint", ["documents/000000000000000000000001/recalculate-embedding",
