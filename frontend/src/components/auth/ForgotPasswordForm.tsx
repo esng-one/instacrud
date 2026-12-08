@@ -52,12 +52,12 @@ export default function ForgotPasswordForm() {
                 Check Your Email
               </h1>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                If an account exists with {email}, we've sent a password reset link to your email.
+                If an account exists with {email}, we&apos;ve sent a password reset link to your email.
               </p>
             </div>
             <div className="flex flex-col gap-3">
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                The link will expire in 1 hour. If you don't receive an email within a few minutes, check your spam folder.
+                The link will expire in 1 hour. If you don&apos;t receive an email within a few minutes, check your spam folder.
               </p>
               <Link href="/signin">
                 <Button variant="outline" className="w-full">
@@ -80,7 +80,7 @@ export default function ForgotPasswordForm() {
               Forgot Password
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Enter your email address and we'll send you a link to reset your password.
+              Enter your email address and we&apos;ll send you a link to reset your password.
             </p>
           </div>
           <form onSubmit={handleSubmit}>

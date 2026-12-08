@@ -8,7 +8,7 @@ interface UseTurnstileSettingsOptions {
 
 export function useTurnstileSettings({ submitting }: UseTurnstileSettingsOptions) {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [settings, setSettings] = useState<Record<string, any> | null>(null);
+  const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -25,7 +25,8 @@ export function useTurnstileSettings({ submitting }: UseTurnstileSettingsOptions
   }, []);
 
   const turnstileEnabled = settings?.TURNSTILE_ENABLED === true;
-  const turnstileSiteKey: string | null = settings?.TURNSTILE_SITE_KEY ?? null;
+  const siteKeySetting = settings?.TURNSTILE_SITE_KEY;
+  const turnstileSiteKey: string | null = typeof siteKeySetting === "string" ? siteKeySetting : null;
   const turnstileMode: TurnstileMode = (settings?.TURNSTILE_MODE as TurnstileMode) ?? "normal";
   const effectiveTurnstileEnabled = turnstileEnabled && Boolean(turnstileSiteKey);
 

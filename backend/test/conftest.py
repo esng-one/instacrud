@@ -197,7 +197,11 @@ async def http_client(test_mode, initialized_system_db, http_client_max_connecti
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             yield client
     else:
-        limits = httpx.Limits(max_connections=http_client_max_connections, max_keepalive_connections=http_client_max_connections // 2)
+        # Keep every pooled connection alive. Closing the overflow after each burst parks a
+        # client port in TIME_WAIT per request, and a heavy SVT run on Windows (16k ephemeral
+        # ports, 120 s TIME_WAIT) then fails with "All connection attempts failed".
+        limits = httpx.Limits(max_connections=http_client_max_connections,
+                              max_keepalive_connections=http_client_max_connections)
         async with httpx.AsyncClient(
             base_url=settings.BASE_URL,
             limits=limits,

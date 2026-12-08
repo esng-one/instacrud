@@ -74,8 +74,8 @@ export function EntityLayout<T extends Record<string, unknown>>({
 
   // Fetch data whenever the 'id' query param changes.
   useEffect(() => {
-    setLoading(true);
     const fetchData = async () => {
+      setLoading(true);
       try {
         if (id) {
           const data = await service.get(id);

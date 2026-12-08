@@ -46,7 +46,7 @@ export default function AiUsageStatsCard() {
       setStats(response as UsageStats);
       setLastUpdated(new Date());
       setError(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to fetch usage stats:", err);
       // Keep default stats on error, just show we couldn't refresh
       setError(null); // Don't show error, show default empty stats instead
@@ -56,9 +56,12 @@ export default function AiUsageStatsCard() {
     }
   };
 
+  // loading starts as true, so the first fetch needs no extra flag
   useEffect(() => {
-    setLoading(true);
-    fetchUsageStats();
+    const load = async () => {
+      await fetchUsageStats();
+    };
+    load();
   }, []);
 
   const formatResetDate = (resetAt: string) => {

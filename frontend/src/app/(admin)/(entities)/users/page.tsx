@@ -17,6 +17,8 @@ import type { UserResponse } from "@/api/models/UserResponse";
 import type { UserUpdate } from "@/api/models/UserUpdate";
 import type { UserCreate } from "@/api/models/UserCreate";
 import type { InviteUserCreate } from "@/api/models/InviteUserCreate";
+import type { OrganizationResponse } from "@/api/models/OrganizationResponse";
+import type { ReferenceOption } from "@/hooks/useReferenceField";
 import { Role } from "@/api/models/Role";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { useOrganizationReferenceField } from "@/hooks/useOrganizationReferenceField";
@@ -65,17 +67,17 @@ export default function UsersPage() {
 
   // Add "Global Administrators" as the first option for admin users
   const extendedOrganizationOptions = useMemo(() => {
-    const globalAdminsOption = {
+    const globalAdminsOption: ReferenceOption<OrganizationResponse | null> & { hasDivider: boolean } = {
       value: GLOBAL_ADMINS_VALUE,
       label: "Global Administrators",
-      original: null as any,
+      original: null,
       hasDivider: true,
     };
     return [globalAdminsOption, ...organizationOptions];
   }, [organizationOptions]);
 
   // Handler for organization selector change
-  const handleOrganizationChange = (field: keyof any, value: string | number | null) => {
+  const handleOrganizationChange = (field: PropertyKey, value: string | number | null) => {
     setSelectedOrganizationId(value as string | null);
   };
 
@@ -152,8 +154,8 @@ export default function UsersPage() {
 
   // Fetch list or single item based on 'id' query param
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           const data = await AdminService.getUserAdminUsersUserIdGet(id);

@@ -18,7 +18,7 @@
  * Run:  npm run test:e2e -- tz.spec.ts
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { TEST_CREDENTIALS } from '../config';
 import { deleteOrg } from '../helpers';
 import { signInViaUI } from './fixtures';
@@ -46,7 +46,7 @@ function authH(token: string): Record<string, string> {
 }
 
 // Retry: the click can land before flatpickr is initialized on a fresh modal
-async function openPicker(page: any, selector: string): Promise<void> {
+async function openPicker(page: Page, selector: string): Promise<void> {
   await expect(async () => {
     await page.click(selector);
     await expect(page.locator('.flatpickr-calendar.open')).toBeVisible({ timeout: 2000 });
@@ -54,8 +54,8 @@ async function openPicker(page: any, selector: string): Promise<void> {
 }
 
 // Show March 2026 in the open end_date picker without depending on today's date
-async function showMarch2026(page: any): Promise<void> {
-  await page.evaluate(() => (document.getElementById('end_date') as any)._flatpickr.jumpToDate(new Date(2026, 2, 1)));
+async function showMarch2026(page: Page): Promise<void> {
+  await page.evaluate(() => (document.getElementById('end_date') as HTMLElement & { _flatpickr: { jumpToDate(date: Date): void } })._flatpickr.jumpToDate(new Date(2026, 2, 1)));
   await expect(page.locator('.flatpickr-calendar.open .cur-month')).toHaveText(/March/);
   await expect(page.locator('.flatpickr-calendar.open .cur-year')).toHaveValue('2026');
 }
@@ -89,7 +89,7 @@ test.describe.serial('TZ: date display and date picker', () => {
     if (!orgR.ok) throw new Error(`create org failed: ${await orgR.text()}`);
 
     const orgs = await (await fetch(`${API}/admin/organizations`, { headers: authH(adminToken) })).json();
-    const org = orgs.find((o: any) => o.code === orgCode);
+    const org = orgs.find((o: { code: string; _id?: string; id?: string }) => o.code === orgCode);
     if (!org) throw new Error('org not found after create');
     orgId = org._id ?? org.id;
 
@@ -307,7 +307,7 @@ test.describe.serial('TZ: date display and date picker', () => {
     expect(r.ok).toBe(true);
     const events = await r.json();
 
-    const myEvent = events.find((e: any) => e.entity_id === projectId);
+    const myEvent = events.find((e: { entity_id?: string }) => e.entity_id === projectId);
     expect(myEvent).toBeDefined();
 
     // Must be a plain YYYY-MM-DD string (10 chars), not a full datetime with Z/+

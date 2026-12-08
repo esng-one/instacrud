@@ -3,7 +3,7 @@ import { useEffect } from "react";
 
 type FormSetter<T> = (updater: (prev: T) => T) => void;
 
-export function useAutofillSync<T extends Record<string, any>>(
+export function useAutofillSync<T extends Record<string, unknown>>(
   setForm: FormSetter<T>
 ) {
   useEffect(() => {

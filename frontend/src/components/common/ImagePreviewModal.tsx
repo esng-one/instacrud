@@ -27,7 +27,9 @@ export function ImagePreviewModal({
   const buttonsRef = useRef<HTMLDivElement>(null);
 
   // Reset state when modal is closed
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (!open) {
       setFitToWindow(true);
       setIsDragging(false);
@@ -36,7 +38,7 @@ export function ImagePreviewModal({
       setZoom(1);
       setButtonsOverlapImage(false);
     }
-  }, [open]);
+  }
 
   // Update image dimensions when zoom changes
   useEffect(() => {
@@ -121,10 +123,8 @@ export function ImagePreviewModal({
       setButtonsOverlapImage(overlap);
     };
 
-    if (!open) {
-      setButtonsOverlapImage(false);
-      return;
-    }
+    // Closing resets buttonsOverlapImage during render (see the reset above)
+    if (!open) return;
 
     // Check overlap after delays to ensure layout is settled
     const timeoutId1 = setTimeout(checkOverlap, 50);

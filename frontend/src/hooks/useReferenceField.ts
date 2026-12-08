@@ -19,11 +19,15 @@ export function useReferenceField<T>(
   const [loading, setLoading] = useState(enabled);
   const [internalRefreshKey, setInternalRefreshKey] = useState(0);
 
+  // Disabling clears the loading flag (it starts as `enabled`, so mount needs nothing)
+  const [prevEnabled, setPrevEnabled] = useState(enabled);
+  if (enabled !== prevEnabled) {
+    setPrevEnabled(enabled);
+    if (!enabled) setLoading(false);
+  }
+
   useEffect(() => {
-    if (!enabled) {
-      setLoading(false);
-      return;
-    }
+    if (!enabled) return;
     let cancelled = false;
     const load = async () => {
       try {

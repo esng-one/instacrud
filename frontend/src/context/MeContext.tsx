@@ -75,6 +75,8 @@ export function MeProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(!cached);
   const [authFailed, setAuthFailed] = useState(false);
   const fetchingRef = useRef(false);
+  // isLoading starts false exactly when the first render already had a cached /me
+  const hadCacheAtMountRef = useRef(cached !== null);
 
   const fetchMe = useCallback(async () => {
     if (fetchingRef.current) return;
@@ -103,9 +105,8 @@ export function MeProvider({ children }: { children: React.ReactNode }) {
     const cache = readCache();
     const isStale = !cache || Date.now() - cache.timestamp > CACHE_TTL_MS;
 
-    if (cache && !isStale) {
-      // Serve cached immediately — no loading state
-      setIsLoading(false);
+    if (cache && !isStale && hadCacheAtMountRef.current) {
+      // Serve cached immediately — no loading state (isLoading already started false)
       return;
     }
 

@@ -65,8 +65,8 @@ export default function TiersPage() {
 
   // Fetch single Tier by ID
   useEffect(() => {
-    setLoadingItem(true);
     const fetchData = async () => {
+      setLoadingItem(true);
       try {
         if (id) {
           const fetchedItem = await TiersService.getItemAdminTiersItemIdGet(id);

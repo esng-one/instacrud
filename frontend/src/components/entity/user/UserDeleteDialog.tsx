@@ -77,7 +77,7 @@ export default function UserDeleteDialog({
         
         <p className="text-gray-600 dark:text-gray-300 mb-6">
           This action cannot be undone and will permanently delete the user{" "}
-          <span className="font-semibold text-gray-900 dark:text-white">"{user.name}"</span>{" "}
+          <span className="font-semibold text-gray-900 dark:text-white">&quot;{user.name}&quot;</span>{" "}
           <span className="text-gray-500">({user.email})</span>.
         </p>
         

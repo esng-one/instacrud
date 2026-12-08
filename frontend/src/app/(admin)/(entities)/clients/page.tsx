@@ -97,8 +97,8 @@ export default function ClientsPage() {
 
   // Fetch list or single item based on 'id' query param
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           const data = await ClientsService.getItemClientsItemIdGet(id);

@@ -54,8 +54,8 @@ export default function DocumentsPage() {
 
   // Fetch list or single item based on 'id' query param
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           const data = await DocumentsService.getItemDocumentsItemIdGet(id);

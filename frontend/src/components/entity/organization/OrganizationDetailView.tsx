@@ -24,22 +24,23 @@ export default function OrganizationDetailView({
   const [loadingUsage, setLoadingUsage] = useState(false);
 
   useEffect(() => {
-    if (item.id) {
+    if (!item.id) return;
+    const organizationId = item.id;
+    const loadUsage = async () => {
       setLoadingUsage(true);
-      AiService.getOrganizationUsageStatsUsageStatsOrganizationIdGet(item.id)
-        .then((data) => {
-          setUsage({
-            used: (data.usage?.used ?? 0) * 10000,
-            resetAt: data.reset_at,
-          });
-        })
-        .catch(() => {
-          setUsage(null);
-        })
-        .finally(() => {
-          setLoadingUsage(false);
+      try {
+        const data = await AiService.getOrganizationUsageStatsUsageStatsOrganizationIdGet(organizationId);
+        setUsage({
+          used: (data.usage?.used ?? 0) * 10000,
+          resetAt: data.reset_at,
         });
-    }
+      } catch {
+        setUsage(null);
+      } finally {
+        setLoadingUsage(false);
+      }
+    };
+    loadUsage();
   }, [item.id]);
 
   const detailFields: DetailField<OrganizationResponse>[] = useMemo(() => [

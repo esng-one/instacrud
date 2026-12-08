@@ -2,7 +2,7 @@
 "use client";
 
 import type React from "react";
-import { createContext, useState, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 
@@ -13,20 +13,24 @@ type ThemeContextType = {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+// The saved theme lives in localStorage (also read by the inline script in app/layout.tsx)
+const themeListeners = new Set<() => void>();
+const subscribeTheme = (onChange: () => void) => {
+  themeListeners.add(onChange);
+  return () => {
+    themeListeners.delete(onChange);
+  };
+};
+const readSavedTheme = (): Theme => (localStorage.getItem("theme") as Theme | null) || "light"; // Default to light theme
+const serverTheme = (): Theme => "light";
+const subscribeNever = () => () => {};
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [theme, setTheme] = useState<Theme>("light");
-  const [isInitialized, setIsInitialized] = useState(false);
-
-  useEffect(() => {
-    // This code will only run on the client side
-    const savedTheme = localStorage.getItem("theme") as Theme | null;
-    const initialTheme = savedTheme || "light"; // Default to light theme
-
-    setTheme(initialTheme);
-    setIsInitialized(true);
-  }, []);
+  const theme = useSyncExternalStore(subscribeTheme, readSavedTheme, serverTheme);
+  // False while rendering on the server and during hydration, true afterwards
+  const isInitialized = useSyncExternalStore(subscribeNever, () => true, () => false);
 
   useEffect(() => {
     if (isInitialized) {
@@ -40,7 +44,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [theme, isInitialized]);
 
   const toggleTheme = () => {
-    setTheme((prevTheme) => (prevTheme === "light" ? "dark" : "light"));
+    const nextTheme: Theme = readSavedTheme() === "light" ? "dark" : "light";
+    localStorage.setItem("theme", nextTheme);
+    themeListeners.forEach((notify) => notify());
   };
 
   return (

@@ -38,24 +38,25 @@ export function Search() {
     }
   };
 
-  // Debounce search for text mode only. When semantic mode is active show a hint
-  // dropdown instructing the user to press Enter to run the AI search.
-  useEffect(() => {
-    // If semantic (AI) mode is enabled, show the hint dropdown immediately.
-    if (searchMode === "semantic") {
+  // Applied whenever the query or the mode changes (both only change in the handlers below).
+  // In semantic mode show a hint dropdown instructing the user to press Enter to run the AI search.
+  const applyQueryState = (nextQuery: string, nextMode: SearchMode) => {
+    if (nextMode === "semantic") {
       setPendingSemanticSearch(true);
       setShowDropdown(true);
-      // Don't perform automatic searches in semantic mode; wait for Enter.
       return;
     }
-
     // Text mode: require a minimum query length before searching.
-    if (query.length < 3) {
+    if (nextQuery.length < 3) {
       setResults([]);
       setShowDropdown(false);
       setPendingSemanticSearch(false);
-      return;
     }
+  };
+
+  // Debounce search for text mode only; semantic mode waits for Enter.
+  useEffect(() => {
+    if (searchMode === "semantic" || query.length < 3) return;
 
     // For text search, debounce and auto-search
     const delay = setTimeout(async () => {
@@ -128,7 +129,10 @@ export function Search() {
             placeholder={searchMode === "semantic" ? "AI Search..." : "Search..."}
             className="dark:bg-dark-900 h-11 w-full rounded-lg border border-gray-200 bg-transparent py-2.5 pl-12 pr-[60px] text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:bg-white/[0.03] dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800 xl:w-[500px]"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              applyQueryState(e.target.value, searchMode);
+            }}
             onKeyDown={handleKeyDown}
             onFocus={() => {
               if (results.length > 0) setShowDropdown(true);
@@ -147,6 +151,7 @@ export function Search() {
                 const isGenericToAi = searchMode === "text" && nextMode === "semantic";
 
                 setSearchMode(nextMode);
+                applyQueryState(query, nextMode);
 
                 // new behavior should be applied only on generic - ai transition
                 if (isGenericToAi && query.length >= 3) {

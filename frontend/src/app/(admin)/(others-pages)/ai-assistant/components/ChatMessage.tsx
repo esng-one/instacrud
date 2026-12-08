@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
-import { Components } from "react-markdown";
+import { Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -91,7 +91,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = React.memo(({
   }, [message.content, renderVersion]);
 
   const components: Components = useMemo(() => ({
-    code({ inline, className, children, ...props }: any) {
+    // `style` stays on plain <code>; on the highlighter it would replace the theme map
+    code({ inline, className, children, style, ...props }: React.ComponentPropsWithoutRef<"code"> & ExtraProps & { inline?: boolean }) {
       const match = /language-(\w+)/.exec(className || "");
       const language = match ? match[1] : "";
       const codeString = String(children).replace(/\n$/, "");
@@ -138,7 +139,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = React.memo(({
           </SyntaxHighlighter>
         </div>
       ) : (
-        <code className={className} {...props}>
+        <code className={className} style={style} {...props}>
           {children}
         </code>
       );
@@ -402,3 +403,5 @@ export const ChatMessage: React.FC<ChatMessageProps> = React.memo(({
     prevProps.index === nextProps.index
   );
 });
+
+ChatMessage.displayName = "ChatMessage";

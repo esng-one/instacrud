@@ -9,6 +9,11 @@ export interface DetailField<T> {
   render?: (value: T[keyof T], item: T) => React.ReactNode;
 }
 
+/** Lets a field's render function declare the value type that field holds. */
+export function renderAs<V>(render: (value: V) => React.ReactNode): (value: unknown) => React.ReactNode {
+  return (value) => render(value as V);
+}
+
 interface EntityDetailViewProps<T> {
   item: T;
   fields: DetailField<T>[];

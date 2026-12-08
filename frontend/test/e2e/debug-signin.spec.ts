@@ -1,7 +1,7 @@
 /**
  * Debug test to see what's on the signin page
  */
-import { test, expect } from '@playwright/test';
+import { test } from '@playwright/test';
 
 test('debug signin page', async ({ page }) => {
   // Listen for console messages

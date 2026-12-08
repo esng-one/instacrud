@@ -8,12 +8,12 @@ import { TEST_CREDENTIALS } from '../config';
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
 type AuthFixtures = {
-  authenticatedPage: any;
-  adminAuthenticatedPage: any;
+  authenticatedPage: Page;
+  adminAuthenticatedPage: Page;
 };
 
 // Helper function to wait for and fill sign-in form
-async function waitAndFillSignInForm(page: any, email: string, password: string, keepLoggedIn: boolean) {
+async function waitAndFillSignInForm(page: Page, email: string, password: string, keepLoggedIn: boolean) {
   // Wait for form elements with increased timeout
   await page.waitForSelector('input[type="email"]', { state: 'visible', timeout: 20000 });
   await page.waitForSelector('input[type="password"]', { state: 'visible', timeout: 10000 });
@@ -53,7 +53,7 @@ export async function signOutViaUI(page: Page) {
 }
 
 // Helper function to perform sign in via UI
-export async function signInViaUI(page: any, email: string, password: string, { keepLoggedIn = true } = {}) {
+export async function signInViaUI(page: Page, email: string, password: string, { keepLoggedIn = true } = {}) {
   const maxRetries = 3;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {

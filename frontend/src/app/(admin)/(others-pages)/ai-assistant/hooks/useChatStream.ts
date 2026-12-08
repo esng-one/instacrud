@@ -9,6 +9,10 @@ import { imageToBase64 } from "../utils/imageUtils";
 import { getToken } from "@/lib/tokenStorage";
 import { reportUnauthorized } from "@/lib/authFailure";
 import { OpenAPI } from "@/api/core/OpenAPI";
+import { ImageGenerationRequest } from "@/api/models/ImageGenerationRequest";
+
+const isAbortError = (err: unknown): boolean =>
+  typeof err === "object" && err !== null && (err as { name?: unknown }).name === "AbortError";
 
 interface UseChatStreamOptions {
   conversationId: string;
@@ -89,8 +93,8 @@ export function useChatStream({
   const isRegeneratingRef = useRef<boolean>(false);
 
   const handleError = useCallback(
-    (err: any, messageContent?: string, image?: { data: string; url: string } | null) => {
-      if (err.name === "AbortError") {
+    (err: unknown, messageContent?: string, image?: { data: string; url: string } | null) => {
+      if (isAbortError(err)) {
         console.log("Generation stopped by user");
         if (mode === "image-gen") {
           setMessages((prev) => prev.slice(0, -1));
@@ -125,13 +129,13 @@ export function useChatStream({
       const currentQuality = imageQualityRef.current;
       const currentCount = imageCountRef.current;
 
-      const requestBody: any = {
+      const requestBody: ImageGenerationRequest = {
         model_id: modelIdentifier,
         prompt: messageContent,
         size: currentResolution,
         quality: currentQuality,
         n: currentCount,
-        response_format: "url",
+        response_format: ImageGenerationRequest.response_format.URL,
       };
 
       if (image) {
@@ -470,8 +474,8 @@ export function useChatStream({
             console.log("Could not sync to server, saved locally:", error);
           }
         }
-      } catch (err: any) {
-        if (err.name === "AbortError") {
+      } catch (err) {
+        if (isAbortError(err)) {
           console.log("Generation stopped by user");
         } else {
           throw err;
@@ -524,7 +528,7 @@ export function useChatStream({
         }
 
         await streamChatCompletion(messageContent, image, [...messages, userMessage], token);
-      } catch (err: any) {
+      } catch (err) {
         handleError(err, messageContent, image);
       } finally {
         setIsLoading(false);
@@ -581,7 +585,7 @@ export function useChatStream({
         }
 
         await streamChatCompletion(messageContent, image, contextMessages, token);
-      } catch (err: any) {
+      } catch (err) {
         handleError(err, messageContent, image);
       } finally {
         setIsLoading(false);

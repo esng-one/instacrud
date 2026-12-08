@@ -14,6 +14,7 @@ import { useTailwindMuiTheme } from "@/app/lib/util";
 import useUserRole from "@/hooks/useUserRole";
 import { AiModelsService } from "@/api/services/AiModelsService";
 import type { AiModel_Input as AiModel } from "@/api/models/AiModel_Input";
+import { AiServiceProvider } from "@/api/models/AiServiceProvider";
 
 import AiModelAdminList from "@/components/entity/aimodel/AiModelAdminList";
 import AiModelDetailView from "@/components/entity/aimodel/AiModelDetailView";
@@ -54,20 +55,24 @@ export default function AiModelsPage() {
   }, []);
 
   useEffect(() => {
-    if (!id) refetch();
+    if (id) return;
+    const load = async () => {
+      await refetch();
+    };
+    load();
   }, [id, refetch]);
 
   // Default new AI Model template
   const initialNewAiModel: AiModel = {
-    service: "OPEN_AI" as any,
+    service: AiServiceProvider.OPEN_AI,
     name: "",
     model_identifier: "",
   };
 
   // Fetch single AI Model by ID
   useEffect(() => {
-    setLoadingItem(true);
     const fetchData = async () => {
+      setLoadingItem(true);
       try {
         if (id) {
           const fetchedItem = await AiModelsService.getItemAdminAiModelsItemIdGet(id);

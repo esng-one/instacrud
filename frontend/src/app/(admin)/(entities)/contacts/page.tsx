@@ -53,8 +53,8 @@ export default function ContactsPage() {
   };
 
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           const data = await ContactsService.getItemContactsItemIdGet(id);

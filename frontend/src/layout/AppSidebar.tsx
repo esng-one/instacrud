@@ -241,9 +241,11 @@ const AppSidebar: React.FC = () => {
 
   const isActive = useCallback((path: string) => path === pathname, [pathname]);
 
-  useEffect(() => {
-    // Check if the current path matches any submenu item
-    let submenuMatched = false;
+  // On every navigation (including the first render) open the submenu holding the current path
+  const [prevPathname, setPrevPathname] = useState<string | null>(null);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    let activeSubmenu: { type: "main" | "administration"; index: number } | null = null;
     (["main", "administration"] as const).forEach((menuType) => {
       const items = menuType === "main" ? navItems :
                    getAdministrationItems();
@@ -251,22 +253,15 @@ const AppSidebar: React.FC = () => {
         if (nav.subItems) {
           nav.subItems.forEach((subItem) => {
             if (isActive(subItem.path)) {
-              setOpenSubmenu({
-                type: menuType,
-                index,
-              });
-              submenuMatched = true;
+              activeSubmenu = { type: menuType, index };
             }
           });
         }
       });
     });
-
     // If no submenu item matches, close the open submenu
-    if (!submenuMatched) {
-      setOpenSubmenu(null);
-    }
-  }, [pathname,isActive]);
+    setOpenSubmenu(activeSubmenu);
+  }
 
   useEffect(() => {
     // Set the height of the submenu items when the submenu is opened

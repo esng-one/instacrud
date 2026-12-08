@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Turnstile from "react-turnstile";
 import { useTheme } from "@/context/ThemeContext";
 
@@ -33,13 +33,17 @@ export function useTurnstileGuard({
     setWidgetKey((k) => k + 1); // force remount of Turnstile widget
   }, []);
 
-  useEffect(() => {
-    if (!enabled || !settingsLoaded) return;
-
-    if (mode !== "invisible") {
-      reset();  // remount normal widget to apply theme
+  // Remount the normal widget (same steps as reset) whenever its inputs change, e.g. to apply the theme
+  const remountTrigger = [settingsLoaded, siteKey, enabled, mode, theme];
+  const [prevRemountTrigger, setPrevRemountTrigger] = useState(remountTrigger);
+  if (remountTrigger.some((value, i) => value !== prevRemountTrigger[i])) {
+    setPrevRemountTrigger(remountTrigger);
+    if (enabled && settingsLoaded && mode !== "invisible") {
+      setToken(null);
+      setReady(false);
+      setWidgetKey((k) => k + 1);
     }
-  }, [settingsLoaded, siteKey, enabled, mode, reset, theme]);
+  }
   
   const widget = useMemo(() => {
     if (!enabled || !siteKey) return null;

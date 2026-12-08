@@ -94,7 +94,7 @@ export default function OrganizationDeleteDialog({
         </h2>
         <p className="text-gray-600 dark:text-gray-300 mb-4">
           This action cannot be undone and will lead to permanent deletion of the organization{" "}
-          <span className="font-semibold">"{organization.name}"</span> and all associated users and data.
+          <span className="font-semibold">&quot;{organization.name}&quot;</span> and all associated users and data.
         </p>
         <div className="mb-6">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

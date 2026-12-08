@@ -11,12 +11,42 @@ import { OpenAPI } from "@/api/core/OpenAPI";
 import { SystemService } from "@/api/services/SystemService";
 import { OauthService } from "@/api/services/OauthService";
 import { useRouter } from "next/navigation";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
 import useAuth from "@/hooks/useAuth";
 import { getApiErrorDetail } from "@/app/lib/api-error";
 import { setToken } from "@/lib/tokenStorage";
 import { useTurnstileSettings } from "@/hooks/useTurnstileSettings";
+
+const LINK_INTENT_TTL_MS = 10 * 60 * 1000;
+
+// The URL and the pending intent in session storage do not change while this page is open.
+const noopSubscribe = () => () => {};
+
+function readLinkParams(): { provider: string; nonce: string } | null {
+  const params = new URLSearchParams(window.location.search);
+  const provider = params.get("provider");
+  const nonce = params.get("link_intent");
+  const code = params.get("oauth_link_code");
+  if (!code || !provider || !nonce) return null;
+  return { provider, nonce };
+}
+
+// Provider whose account linking this sign-in completes, if the URL matches a fresh pending intent
+function readLinkIntentProvider(): string | null {
+  const link = readLinkParams();
+  if (!link) return null;
+  try {
+    const pending = JSON.parse(sessionStorage.getItem("oauthLinkIntent") || "null");
+    if (pending?.provider === link.provider && pending?.nonce === link.nonce &&
+        Date.now() - pending.created < LINK_INTENT_TTL_MS) {
+      return link.provider;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 export default function SignInForm() {
   const router = useRouter();
@@ -29,20 +59,13 @@ export default function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [linkProvider, setLinkProvider] = useState<string | null>(null);
+  const linkProvider = useSyncExternalStore(noopSubscribe, readLinkIntentProvider, () => null);
 
+  // Drop a corrupt pending link intent so it cannot linger in session storage
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const provider = params.get("provider");
-    const nonce = params.get("link_intent");
-    const code = params.get("oauth_link_code");
-    if (!code || !provider || !nonce) return;
+    if (!readLinkParams()) return;
     try {
-      const pending = JSON.parse(sessionStorage.getItem("oauthLinkIntent") || "null");
-      if (pending?.provider === provider && pending?.nonce === nonce &&
-          Date.now() - pending.created < 10 * 60 * 1000) {
-        setLinkProvider(provider);
-      }
+      JSON.parse(sessionStorage.getItem("oauthLinkIntent") || "null");
     } catch {
       sessionStorage.removeItem("oauthLinkIntent");
     }

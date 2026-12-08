@@ -8,6 +8,7 @@
  *   npx playwright test screenshots.spec.ts --project=chromium
  */
 
+import type { Page } from '@playwright/test';
 import { test } from './fixtures';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -23,7 +24,7 @@ test.beforeAll(async () => {
 });
 
 // Helper to take a screenshot with consistent settings
-async function takeScreenshot(page: any, name: string, options: { fullPage?: boolean; clip?: { x: number; y: number; width: number; height: number } } = {}) {
+async function takeScreenshot(page: Page, name: string, options: { fullPage?: boolean; clip?: { x: number; y: number; width: number; height: number } } = {}) {
   const filePath = path.join(SCREENSHOT_DIR, `${name}.png`);
   await page.screenshot({
     path: filePath,
@@ -34,7 +35,7 @@ async function takeScreenshot(page: any, name: string, options: { fullPage?: boo
 }
 
 // Helper to enable light theme
-async function enableLightTheme(page: any) {
+async function enableLightTheme(page: Page) {
   // Click the theme toggle button to switch to light mode if in dark mode
   const themeButton = page.locator('button[aria-label*="theme" i], button:has(svg[class*="sun" i]), button:has(svg[class*="moon" i])').first();
 

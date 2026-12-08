@@ -169,13 +169,14 @@ export default function AiAssistantChatPage() {
     setInput(content);
   }, []);
 
+  const selectedModelSupportsImages = selectedModel?.image_completion;
   const handlePromptWithImage = useCallback(
     async (imageUrl: string) => {
       try {
         const { data, url } = await fetchAndConvertImage(imageUrl);
         setAttachedImage({ data, url });
 
-        if (mode === "chat" && !selectedModel?.image_completion) {
+        if (mode === "chat" && !selectedModelSupportsImages) {
           toast.error("Please select a vision-capable model to analyze this image");
         }
       } catch (err) {
@@ -183,7 +184,7 @@ export default function AiAssistantChatPage() {
         toast.error("Failed to attach image");
       }
     },
-    [mode, selectedModel?.image_completion, setAttachedImage]
+    [mode, selectedModelSupportsImages, setAttachedImage]
   );
 
   // Load sync settings

@@ -230,7 +230,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              onSubmit(e as any);
+              onSubmit(e);
             }
           }}
           placeholder={mode === "chat" ? "Type your message..." : "Describe the image..."}

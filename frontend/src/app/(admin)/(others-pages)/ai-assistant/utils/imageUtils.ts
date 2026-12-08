@@ -2,7 +2,7 @@
 import toast from "react-hot-toast";
 
 // Helper function to sanitize base64 strings for logging
-export function sanitizeBase64ForLogging(value: any): any {
+export function sanitizeBase64ForLogging(value: unknown): unknown {
   if (typeof value === 'string' && value.includes('base64,')) {
     const parts = value.split('base64,');
     if (parts[1] && parts[1].length > 7) {
@@ -13,9 +13,10 @@ export function sanitizeBase64ForLogging(value: any): any {
     return value.map(item => sanitizeBase64ForLogging(item));
   }
   if (typeof value === 'object' && value !== null) {
-    const sanitized: any = {};
-    for (const key in value) {
-      sanitized[key] = sanitizeBase64ForLogging(value[key]);
+    const source = value as Record<string, unknown>;
+    const sanitized: Record<string, unknown> = {};
+    for (const key in source) {
+      sanitized[key] = sanitizeBase64ForLogging(source[key]);
     }
     return sanitized;
   }

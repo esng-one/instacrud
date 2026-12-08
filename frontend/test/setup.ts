@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import fetch from 'cross-fetch';
 
 // Polyfill fetch for Node.js environment
-global.fetch = fetch as any;
+global.fetch = fetch as typeof globalThis.fetch;
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
@@ -28,7 +28,7 @@ global.IntersectionObserver = class IntersectionObserver {
     return [];
   }
   unobserve() {}
-} as any;
+} as unknown as typeof IntersectionObserver; // partial mock
 
 // Mock localStorage
 const localStorageMock = {
@@ -37,7 +37,7 @@ const localStorageMock = {
   removeItem: jest.fn(),
   clear: jest.fn(),
 };
-global.localStorage = localStorageMock as any;
+global.localStorage = localStorageMock as unknown as Storage; // partial mock
 
 // Mock sessionStorage
 const sessionStorageMock = {
@@ -46,4 +46,4 @@ const sessionStorageMock = {
   removeItem: jest.fn(),
   clear: jest.fn(),
 };
-global.sessionStorage = sessionStorageMock as any;
+global.sessionStorage = sessionStorageMock as unknown as Storage; // partial mock

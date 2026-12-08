@@ -145,18 +145,29 @@ test.describe('AI Assistant E2E', () => {
       body: JSON.stringify({ title, messages: [], last_message_at: new Date().toISOString() }),
     })).json();
 
+    // Deleting one row is immediate. The only confirm dialog in the panel belongs to "delete all",
+    // so any dialog here means the test clicked the wrong button.
+    const dialogs: string[] = [];
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+
     try {
       await page.goto(`/ai-assistant`);
       await page.waitForLoadState('networkidle');
       await page.getByTitle('History').click();
 
-      const row = page.locator('div', { has: page.getByRole('button', { name: title, exact: true }) }).last();
+      const titleButton = page.getByRole('button', { name: title, exact: true });
+      if (!(await titleButton.isVisible({ timeout: 5000 }).catch(() => false))) {
+        await page.getByRole('button', { name: 'show all' }).click(); // the panel lists 7 rows by default
+      }
+      const row = page.locator('div', { has: titleButton }).last();
       await row.getByTitle('Delete conversation').click();
 
-      const confirm = page.locator('button:has-text("Confirm"), button:has-text("Yes"), button:has-text("Delete")').last();
-      if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) await confirm.click();
-
       await expect.poll(async () => (await fetch(`${api}/conversations/${created._id}`, { headers })).status).toBe(404);
+      await expect(titleButton).toHaveCount(0);
+      expect(dialogs).toEqual([]);
     } finally {
       await fetch(`${api}/conversations/${created._id}`, { method: 'DELETE', headers }).catch(() => {});
     }

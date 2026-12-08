@@ -44,15 +44,17 @@ interface webkitSpeechRecognition extends SpeechRecognition {
   continuous: boolean;
 }
 
-declare var SpeechRecognition: {
-  prototype: SpeechRecognition;
-  new (): SpeechRecognition;
-};
-
-declare var webkitSpeechRecognition: {
-  prototype: webkitSpeechRecognition;
-  new (): webkitSpeechRecognition;
-};
+// Browser constructors, read from window (vendor-prefixed in Chromium)
+interface Window {
+  SpeechRecognition: {
+    prototype: SpeechRecognition;
+    new (): SpeechRecognition;
+  };
+  webkitSpeechRecognition: {
+    prototype: webkitSpeechRecognition;
+    new (): webkitSpeechRecognition;
+  };
+}
 
 interface Window {
   SpeechRecognition: typeof SpeechRecognition;

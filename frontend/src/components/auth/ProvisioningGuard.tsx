@@ -117,9 +117,9 @@ export default function ProvisioningGuard({ children }: { children: React.ReactN
   // cryptographically intact but rejected (user missing, DB switched, etc.).
   // A 401 from /me is a terminal auth failure — not a transient provisioning
   // delay — so we must logout rather than enter the provisioning retry loop.
+  // While that logout is in flight the guard shows the loader (see shownStatus below).
   useEffect(() => {
     if (authFailed) {
-      setStatus("loading");
       signOut({ message: "Your session has expired", action: "Please sign in again" });
     }
   }, [authFailed, signOut]);
@@ -225,11 +225,13 @@ export default function ProvisioningGuard({ children }: { children: React.ReactN
   // on background stale-while-revalidate refreshes. signOut read via signOutRef.
   }, [isAuthenticated, isLoadingAuth, meLoading, authFailed]);
 
-  if (isLoadingAuth || meLoading || status === "loading") {
+  const shownStatus = authFailed ? "loading" : status;
+
+  if (isLoadingAuth || meLoading || shownStatus === "loading") {
     return <AuthLoader />;
   }
 
-  if (status === "provisioning") {
+  if (shownStatus === "provisioning") {
     return (
       <AuthLoader>
         <h2 className="mb-2 text-2xl font-semibold text-gray-800 dark:text-white/90">
@@ -250,7 +252,7 @@ export default function ProvisioningGuard({ children }: { children: React.ReactN
     );
   }
 
-  if (status === "failed") {
+  if (shownStatus === "failed") {
     return (
       <AuthLoader
         icon={

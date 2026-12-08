@@ -137,7 +137,7 @@ describe('Project date roundtrip (integration)', () => {
 
     // Find org id
     const orgs = await (await fetch(`${context.apiUrl}/admin/organizations`, { headers: adminH })).json();
-    const org = orgs.find((o: any) => o.code === ORG_CODE);
+    const org = orgs.find((o: { code: string; _id?: string; id?: string }) => o.code === ORG_CODE);
     if (!org) throw new Error('org not found after create');
     orgId = org._id ?? org.id;
 

@@ -196,8 +196,10 @@ export function useAiModels({ mode, userTier }: UseAiModelsOptions): UseAiModels
     fetchModels();
   }, [mode, userTier]);
 
-  // Update image settings when model changes
-  useEffect(() => {
+  // Reset image settings to the model's defaults whenever the model or mode changes
+  const [prevModelAndMode, setPrevModelAndMode] = useState({ selectedModel, mode });
+  if (prevModelAndMode.selectedModel !== selectedModel || prevModelAndMode.mode !== mode) {
+    setPrevModelAndMode({ selectedModel, mode });
     if (selectedModel && mode === "image-gen") {
       const defaultRes = selectedModel.params?.default_resolution as string | undefined;
       const availableRes = getAvailableResolutions(selectedModel);
@@ -206,7 +208,7 @@ export function useAiModels({ mode, userTier }: UseAiModelsOptions): UseAiModels
       setImageResolution(defaultRes || availableRes[0]);
       setImageQuality(availableQual[0]);
     }
-  }, [selectedModel, mode]);
+  }
 
   // Keep refs in sync
   useEffect(() => {

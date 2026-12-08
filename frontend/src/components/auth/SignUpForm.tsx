@@ -9,7 +9,7 @@ import { EyeCloseIcon, EyeIcon } from "@/icons";
 import Link from "next/link";
 import { OpenAPI } from "@/api/core/OpenAPI";
 import { SystemService } from "@/api/services/SystemService";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import useAuth from "@/hooks/useAuth";
@@ -36,18 +36,20 @@ export default function SignUpForm() {
     reset: resetTurnstile,
     token,
     effectiveTurnstileEnabled,
-    settingsLoaded,
     settings,
   } = useTurnstileSettings({ submitting: loading });
 
   const openRegistration = settings?.OPEN_REGISTRATION === true;
   const suggestLoadingMockData = settings?.SUGGEST_LOADING_MOCK_DATA === true;
 
-  useEffect(() => {
+  // Apply the server's default for "load sample data" whenever the settings arrive or change
+  const [prevSettings, setPrevSettings] = useState(settings);
+  if (settings !== prevSettings) {
+    setPrevSettings(settings);
     if (settings) {
       setLoadMockData(settings.SUGGEST_LOADING_MOCK_DATA_DEFAULT === true);
     }
-  }, [settings]);
+  }
 
   // Redirect logged-in users away from /signup
   useEffect(() => {
@@ -57,19 +59,15 @@ export default function SignUpForm() {
     }
   }, [isAuthenticated, isLoadingAuth, router]);
 
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search)
-    setForm((prev) => ({ ...prev, invitationId: q.get('invitation_id') ?? '' }))
-  }, [])
-  
-  const [form, setForm] = useState({
+  const searchParams = useSearchParams();
+  const [form, setForm] = useState(() => ({
     firstName: "",
     lastName: "",
     email: "",
     password: "",
-    invitationId: "",
+    invitationId: searchParams.get("invitation_id") ?? "",
     organizationName: "",
-  });
+  }));
 
   // Sync autofill values to React state
   useAutofillSync(setForm);
@@ -77,12 +75,16 @@ export default function SignUpForm() {
   const [userSetOrganizationName, setUserSetOrganizationName] = useState(false);
 
   // Auto-populate organization name when first/last name changes (only if user hasn't manually set it and invitation ID is empty)
-  useEffect(() => {
+  // Re-evaluated whenever any input to the suggestion changes, including autofill and late settings.
+  const autoOrgTrigger = [form.firstName, form.lastName, form.invitationId, userSetOrganizationName, openRegistration];
+  const [prevAutoOrgTrigger, setPrevAutoOrgTrigger] = useState(autoOrgTrigger);
+  if (autoOrgTrigger.some((value, i) => value !== prevAutoOrgTrigger[i])) {
+    setPrevAutoOrgTrigger(autoOrgTrigger);
     if (!userSetOrganizationName && openRegistration && form.firstName && form.lastName && !form.invitationId.trim()) {
       const autoOrgName = `${form.firstName} ${form.lastName}'s Team`;
       setForm(prev => ({ ...prev, organizationName: autoOrgName }));
     }
-  }, [form.firstName, form.lastName, form.invitationId, userSetOrganizationName, openRegistration]);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -143,7 +145,7 @@ export default function SignUpForm() {
 
     const invitationId = form.invitationId.trim();
     
-    let stateObj: any = {};
+    const stateObj: { invitation_id?: string; organization_name?: string; load_mock_data?: boolean } = {};
     if (invitationId) {
       stateObj.invitation_id = invitationId;
     } else if (openRegistration) {

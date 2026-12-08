@@ -53,16 +53,18 @@ export default function InvitationsPage() {
   const { options: organizationOptions, loading: organizationsLoading } = useOrganizationReferenceField(0, currentUser?.role === "ADMIN");
 
   // Handler for organization selector change
-  const handleOrganizationChange = (field: keyof any, value: string | number | null) => {
+  const handleOrganizationChange = (field: PropertyKey, value: string | number | null) => {
     setSelectedOrganizationId(value as string | null);
   };
 
-  // Initialize organization selector with current user's organization
-  useEffect(() => {
+  // Initialize organization selector with current user's organization whenever the user changes
+  const [prevCurrentUser, setPrevCurrentUser] = useState(currentUser);
+  if (currentUser !== prevCurrentUser) {
+    setPrevCurrentUser(currentUser);
     if (currentUser?.organization_id && currentUser.organization_id.trim() !== 'None') {
       setSelectedOrganizationId(currentUser.organization_id);
     }
-  }, [currentUser]);
+  }
 
   // Memoized fetch function that updates when selectedOrganizationId changes
   const fetchInvitations = useCallback((skip: number, limit: number) => {
@@ -113,8 +115,8 @@ export default function InvitationsPage() {
 
   // Fetch single invitation by ID (we need to find it from the list since there's no single get endpoint)
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           // Since there's no single invitation endpoint, we'll fetch the list and find the specific one

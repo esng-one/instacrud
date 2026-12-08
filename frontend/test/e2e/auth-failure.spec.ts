@@ -234,7 +234,9 @@ test.describe('Auth failure — 401 from /me redirects to /signin', () => {
       if (frame === page.mainFrame() && frame.url().includes('/signin')) signinNavigations++;
     });
 
-    await page.goto('/projects');
+    // /clients loads clients, contacts and addresses in parallel, so several requests fail
+    // at once even in a production build (no dev-mode double effects to rely on)
+    await page.goto('/clients');
     await page.waitForURL('**/signin', { timeout: 10_000 });
     await page.waitForTimeout(1_000);
 

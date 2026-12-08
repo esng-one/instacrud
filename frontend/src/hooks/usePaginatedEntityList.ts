@@ -41,12 +41,19 @@ export function usePaginatedEntityList<T>({
     }
   };
 
+  // Disabling the list clears the loading flag (it starts as `enabled`, so mount needs nothing)
+  const [prevEnabled, setPrevEnabled] = useState(enabled);
+  if (enabled !== prevEnabled) {
+    setPrevEnabled(enabled);
+    if (!enabled) setLoading(false);
+  }
+
   useEffect(() => {
-    if (enabled) {
-      fetchData(page, pageSize);
-    } else {
-      setLoading(false);
-    }
+    if (!enabled) return;
+    const load = async () => {
+      await fetchData(page, pageSize);
+    };
+    load();
   }, [page, pageSize, enabled]);
 
   const handlePageChange = (newPage: number, newPageSize: number) => {

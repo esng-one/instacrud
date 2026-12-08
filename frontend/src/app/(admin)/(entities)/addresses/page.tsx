@@ -55,8 +55,8 @@ export default function AddressesPage() {
 
   // Fetch list or single item based on 'id' query param
   useEffect(() => {
-    setLoadingItems(true);
     const fetchData = async () => {
+      setLoadingItems(true);
       try {
         if (id) {
           const data = await AddressesService.getItemAddressesItemIdGet(id);

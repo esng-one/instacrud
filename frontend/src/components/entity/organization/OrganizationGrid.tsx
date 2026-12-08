@@ -35,11 +35,17 @@ export default function OrganizationGrid({
   useEffect(() => {
     const orgIds = rows.map((r) => r.id).filter(Boolean);
     if (orgIds.length === 0) return;
-    setLoadingUsage(true);
-    AiService.getBulkOrganizationUsageStatsUsageStatsBulkPost(orgIds)
-      .then((data) => setUsageMap(data))
-      .catch(() => setUsageMap({}))
-      .finally(() => setLoadingUsage(false));
+    const loadUsage = async () => {
+      setLoadingUsage(true);
+      try {
+        setUsageMap(await AiService.getBulkOrganizationUsageStatsUsageStatsBulkPost(orgIds));
+      } catch {
+        setUsageMap({});
+      } finally {
+        setLoadingUsage(false);
+      }
+    };
+    loadUsage();
   }, [rows]);
 
   const organizationColumns: GridColDef[] = [

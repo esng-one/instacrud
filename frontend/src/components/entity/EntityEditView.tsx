@@ -1,6 +1,6 @@
 // components/entity/EntityEditView.tsx
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import DatePicker from "@/components/form/DatePicker";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
@@ -48,9 +48,12 @@ export function EntityEditView<T extends Record<string, unknown>, R = T>({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { fieldErrors, handleApiError, clearFieldErrors } = useApiFormErrors();
 
-  useEffect(() => {
+  // Start over from the incoming item whenever the caller passes a different one
+  const [prevOriginalItem, setPrevOriginalItem] = useState(originalItem);
+  if (originalItem !== prevOriginalItem) {
+    setPrevOriginalItem(originalItem);
     setItem(originalItem);
-  }, [originalItem]);
+  }
 
   return (
     <div className="relative mx-auto max-w-[700px] m-4 overflow-y-auto rounded-3xl bg-white p-4 dark:bg-gray-900 lg:p-11">

@@ -48,8 +48,9 @@ export default function OrganizationsPage() {
   // Pagination state (simplified for non-paginated API)
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
-  const [displayItems, setDisplayItems] = useState<OrganizationResponse[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  // Client-side page of the full list
+  const displayItems = items.slice(page * pageSize, page * pageSize + pageSize);
 
   // Default new organization template
   const initialNewOrganization: OrganizationCreate = {
@@ -65,11 +66,6 @@ export default function OrganizationsPage() {
       const data = await AdminService.listOrganizationsAdminOrganizationsGet();
       setItems(data);
       setTotalCount(data.length);
-      
-      // Handle client-side pagination
-      const startIndex = page * pageSize;
-      const endIndex = startIndex + pageSize;
-      setDisplayItems(data.slice(startIndex, endIndex));
     } catch (error) {
       console.error("Failed to fetch organizations:", error);
       toast.error("Error fetching organizations");
@@ -78,18 +74,11 @@ export default function OrganizationsPage() {
     }
   };
 
-  // Update display items when page or pageSize changes
-  useEffect(() => {
-    const startIndex = page * pageSize;
-    const endIndex = startIndex + pageSize;
-    setDisplayItems(items.slice(startIndex, endIndex));
-  }, [items, page, pageSize]);
-
   // Fetch list or single item based on 'id' query param
   useEffect(() => {
-    if (id) {
-      setLoadingItems(true);
-      const fetchSingleOrganization = async () => {
+    const load = async () => {
+      if (id) {
+        setLoadingItems(true);
         try {
           const data = await AdminService.getOrganizationAdminOrganizationsOrganizationIdGet(id);
           setItem(data);
@@ -99,12 +88,12 @@ export default function OrganizationsPage() {
         } finally {
           setLoadingItems(false);
         }
-      };
-      fetchSingleOrganization();
-    } else {
-      setItem(null);
-      fetchOrganizations();
-    }
+      } else {
+        setItem(null);
+        await fetchOrganizations();
+      }
+    };
+    load();
   }, [id, page, pageSize]);
 
   const handleRowClick = (rowId: string) => {
