@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Request, HTTPException, Query, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
-from passlib.context import CryptContext
 from loguru import logger
 from authlib.integrations.starlette_client import OAuth
 from authlib.jose import JsonWebToken
@@ -26,6 +25,7 @@ from instacrud.crypto import encrypt_connection_url
 from instacrud.model.system_model import OAuthSession, User, Invitation, Organization, Tier, Role
 from instacrud.api.system_dto import TokenResponse
 from instacrud.context import current_user_context
+from instacrud.passwords import verify_password
 from instacrud.api.api_utils import (SECRET_KEY, ALGORITHM, TOKEN_EXPIRATION_SECONDS, GOOGLE_CLIENT_ID,
                                      GOOGLE_CLIENT_SECRET, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_TENANT_ID,
                                      FRONTEND_BASE_URL, role_required)
@@ -37,7 +37,6 @@ OAUTH_SIGNUP = "/signup"
 OAUTH_CALLBACK = "/oauth/callback"
 
 router = APIRouter(tags=["oauth"])
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # OAuth setup
 oauth = OAuth()
@@ -240,7 +239,7 @@ async def link_oauth_identity(
     """Link an OAuth subject to the account authenticated by a fresh password login."""
     ctx = current_user_context.get()
     user = await User.get(ctx.user_id)
-    if not user or not user.hashed_password or not pwd_context.verify(
+    if not user or not user.hashed_password or not await verify_password(
         data.current_password, user.hashed_password
     ):
         raise HTTPException(403, "Password confirmation required")

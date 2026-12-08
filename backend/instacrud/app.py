@@ -10,14 +10,14 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 from contextlib import asynccontextmanager
 from starlette.responses import JSONResponse
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import ConnectionFailure, DocumentTooLarge, DuplicateKeyError
 from pydantic import ValidationError as PydanticValidationError
 from loguru import logger
 
 from instacrud.api import organization_api, system_api, oauth_api, calendar_api, ai_api, me_api
-from instacrud.api.middleware import register_middlewares
+from instacrud.api.middleware import database_unavailable_response, register_middlewares
 from instacrud.api.validators import handle_duplicate_key
-from instacrud.database import init_system_db
+from instacrud.database import DatabaseUnavailableError, init_system_db
 from instacrud.model.system_model import AiModel
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -112,6 +112,21 @@ async def duplicate_key_exception_handler(request: Request, exc: DuplicateKeyErr
     err = handle_duplicate_key(exc, model=None)
     logger.warning(f"422 DuplicateKeyError at {request.url} :: {err.detail}")
     return JSONResponse(status_code=err.status_code, content={"detail": err.detail})
+
+
+# --- 413 a single stored document over MongoDB's size limit ---
+@app.exception_handler(DocumentTooLarge)
+async def document_too_large_exception_handler(request: Request, exc: DocumentTooLarge):
+    logger.warning(f"413 DocumentTooLarge at {request.url} :: {exc}")
+    return JSONResponse(status_code=413, content={"detail": "Document is too large to store"})
+
+
+# --- 503 database unreachable (failover, restart, network): retryable, not a server bug ---
+@app.exception_handler(ConnectionFailure)
+@app.exception_handler(DatabaseUnavailableError)
+async def database_unavailable_exception_handler(request: Request, exc: Exception):
+    logger.error(f"503 database unavailable at {request.url} :: {type(exc).__name__}: {exc}")
+    return database_unavailable_response()
 
 
 # --- Catch-all for unhandled exceptions (prevent stack trace leakage) ---

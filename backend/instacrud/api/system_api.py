@@ -8,7 +8,6 @@ from beanie import PydanticObjectId
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Header, BackgroundTasks
 from loguru import logger
-from passlib.context import CryptContext
 from typing import Any, Dict, Optional, Annotated, List
 
 from instacrud.api.api_utils import role_required, create_crud_router, ALGORITHM, SECRET_KEY, TOKEN_EXPIRATION_SECONDS
@@ -24,6 +23,7 @@ from instacrud.context import current_user_context
 from instacrud.crypto import encrypt_connection_url
 from instacrud.database import drop_org_db, ensure_search_indexes_for_org, init_org_db, assign_org_db, assign_firestore_org_db, use_org_db_mode, firestore_mode, create_firestore_org_db
 from instacrud.model.system_model import Organization, Role, User, Invitation, AiModel, Tier, PasswordResetToken, Usage, UsageHistory
+from instacrud.passwords import hash_password, pwd_context, verify_password  # noqa: F401  (pwd_context re-exported)
 from instacrud.mailer import get_email_service
 from instacrud.mailer.templates import render_invitation_email, render_password_reset_email
 
@@ -87,8 +87,6 @@ async def turnstile_guard(
             status_code=400,
             detail="Turnstile verification failed.",
         )
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Pre-computed dummy hash for timing attack prevention (bcrypt hash of "dummy")
 DUMMY_PASSWORD_HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqKe6JVKZm"
@@ -300,7 +298,7 @@ async def add_user(
     if existing_user:
         raise HTTPException(status_code=400, detail="User already exists in the organization")
 
-    hashed_pw = pwd_context.hash(data.password)
+    hashed_pw = await hash_password(data.password)
 
     user = User(
         email=data.email,
@@ -401,7 +399,7 @@ async def update_user(
             raise HTTPException(status_code=403, detail="Only admins can change user organization")
         changes["organization_id"] = PydanticObjectId(data.organization_id) if data.organization_id else None
     if data.password is not None:
-        changes["hashed_password"] = pwd_context.hash(data.password)
+        changes["hashed_password"] = await hash_password(data.password)
 
     update = {"$set": changes}
     if any(value is not None for value in
@@ -664,9 +662,10 @@ async def reset_password(request: Request, data: ResetPasswordRequest):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    new_hash = await hash_password(data.new_password)
     await User.get_pymongo_collection().update_one(
         {"_id": user.id},
-        {"$set": {"hashed_password": pwd_context.hash(data.new_password),
+        {"$set": {"hashed_password": new_hash,
                   "updated_at": datetime.now(tz=timezone.utc)},
          "$inc": {"auth_version": 1}},
     )
@@ -687,13 +686,14 @@ async def change_password(
         raise HTTPException(status_code=404, detail="User not found")
 
     # Verify current password
-    if not user.hashed_password or not pwd_context.verify(data.current_password, user.hashed_password):
+    if not user.hashed_password or not await verify_password(data.current_password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
 
     # Update password
+    new_hash = await hash_password(data.new_password)
     result = await User.get_pymongo_collection().update_one(
         {"_id": user.id, "hashed_password": user.hashed_password},
-        {"$set": {"hashed_password": pwd_context.hash(data.new_password),
+        {"$set": {"hashed_password": new_hash,
                   "updated_at": datetime.now(tz=timezone.utc),
                   "updated_by": user_context.email},
          "$inc": {"auth_version": 1}},
@@ -727,6 +727,8 @@ async def signup(
     if existing_user:
         raise HTTPException(status_code=409, detail="User already exists in the organization")
 
+    created_organization = None  # set only when this request creates the organization
+
     if settings.OPEN_REGISTRATION and not data.invitation_id:
         if not organization_name:
             raise HTTPException(status_code=400, detail="Organization name is required for signup with open registration")
@@ -758,7 +760,8 @@ async def signup(
             mongo_url=encrypt_connection_url(mongo_url) if mongo_url else None
         )
         await organization.insert()
-        
+        created_organization = organization
+
         from instacrud.api.provisioning import provision_organization_task
         background_tasks.add_task(
             provision_organization_task,
@@ -796,7 +799,7 @@ async def signup(
         if not data.invitation_id:
             raise HTTPException(status_code=400, detail="Invitation ID is required for signup")
 
-    hashed_pw = pwd_context.hash(data.password)
+    hashed_pw = await hash_password(data.password)
 
     user = User(
         email=data.email,
@@ -824,6 +827,14 @@ async def signup(
             await Invitation.get_pymongo_collection().update_one(
                 {"_id": invitation.id}, {"$set": {"accepted": False}}
             )
+        if created_organization is not None:
+            # The account was not created (typically a concurrent signup took the email), so
+            # nobody owns this organization and its provisioning task will never run. Remove
+            # it, or it stays in PROVISIONING forever with its name and code reserved.
+            try:
+                await created_organization.delete()
+            except Exception:
+                logger.exception(f"Failed to remove ownerless organization {created_organization.id}")
         raise
 
     return SignupResponse(
@@ -842,9 +853,9 @@ async def signin(
 
     # Always verify password to maintain constant time across all paths
     if user and user.hashed_password:
-        password_valid = pwd_context.verify(data.password, user.hashed_password)
+        password_valid = await verify_password(data.password, user.hashed_password)
     else:
-        pwd_context.verify(data.password, DUMMY_PASSWORD_HASH)
+        await verify_password(data.password, DUMMY_PASSWORD_HASH)
         password_valid = False
 
     # Add a fixed delay to equalize timing across all paths

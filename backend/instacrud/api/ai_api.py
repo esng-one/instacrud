@@ -609,6 +609,10 @@ async def create_mcp_completion(
 
     except McpServerAccessError:
         raise HTTPException(status_code=400, detail="MCP server is not approved")
+    except TierAccessDenied as e:
+        raise HTTPException(status_code=403, detail=e.message)
+    except UsageLimitExceeded as e:
+        raise HTTPException(status_code=429, detail=e.message)
     except HTTPException:
         raise
     except Exception as e:

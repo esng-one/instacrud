@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import Request
 from starlette.exceptions import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +14,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from beanie import PydanticObjectId
 import jwt
 from loguru import logger
+from pymongo.errors import PyMongoError
 
 from instacrud.api.api_utils import (
     CORS_ALLOW_ORIGINS,
@@ -26,9 +29,21 @@ from instacrud.api.api_utils import (
 from instacrud.config import settings
 
 from instacrud.crypto import resolve_org_mongo_url
-from instacrud.database import use_database, firestore_mode, use_org_db_mode
+from instacrud.database import DatabaseUnavailableError, use_database, firestore_mode, use_org_db_mode
 from instacrud.context import current_user_context, CurrentUserContext
 from instacrud.model.system_model import Organization, Role, User
+
+# Seconds a client is asked to wait before retrying while the database is unreachable.
+DATABASE_RETRY_AFTER_SECONDS = 5
+
+
+def database_unavailable_response() -> JSONResponse:
+    """503 for a database outage. Carries no detail from the driver error."""
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Service temporarily unavailable"},
+        headers={"Retry-After": str(DATABASE_RETRY_AFTER_SECONDS)},
+    )
 
 
 # =========================================================
@@ -240,6 +255,14 @@ class DBInitMiddleware:
                 status_code=e.status_code,
                 content={"detail": e.detail},
             )
+            await response(scope, receive, send)
+            return
+
+        except (PyMongoError, DatabaseUnavailableError, asyncio.TimeoutError) as e:
+            # The token was not judged: the database could not answer. A 401 here would make
+            # every active client drop its session over an outage it can simply retry through.
+            logger.error(f"Database unavailable during auth: {type(e).__name__}: {e}")
+            response = database_unavailable_response()
             await response(scope, receive, send)
             return
 

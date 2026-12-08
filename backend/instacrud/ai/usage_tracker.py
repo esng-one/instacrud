@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from beanie import PydanticObjectId
+from beanie import PydanticObjectId, UpdateResponse
 from pymongo.errors import DuplicateKeyError
 from instacrud.model.system_model import Usage, UsageHistory, User, Tier, Organization
 from instacrud.config import settings
@@ -34,23 +34,28 @@ class UsageTracker:
     @staticmethod
     async def rollover_usage(usage: Usage) -> None:
         """
-        Persist the expired usage document to UsageHistory and delete it.
+        Move the expired usage document to UsageHistory.
+
+        The delete is the claim: requests that see the same expired window race on it and only
+        the winner writes the history record, so a billing period is recorded exactly once.
+        The history takes the deleted document's values, which include any charge that landed
+        after the caller read it.
 
         Args:
             usage: The expired Usage document to rollover
         """
-        # Create history record
+        claimed = await Usage.get_pymongo_collection().find_one_and_delete({"_id": usage.id})
+        if claimed is None:
+            return  # another request already rolled this window over
+
         history = UsageHistory(
-            organization_id=usage.organization_id,
-            tier_id=usage.tier_id,
-            usage=usage.usage,
-            period_start=usage.created_at,
-            period_end=usage.reset_at
+            organization_id=claimed["organization_id"],
+            tier_id=claimed.get("tier_id"),
+            usage=claimed.get("usage", 0.0),
+            period_start=claimed["created_at"],
+            period_end=claimed["reset_at"]
         )
         await history.insert()
-
-        # Delete the old usage document
-        await usage.delete()
 
     @staticmethod
     async def check_and_rollover_usage(organization_id: PydanticObjectId, tier_id: Optional[PydanticObjectId] = None) -> Optional[Usage]:
@@ -212,16 +217,51 @@ class UsageTracker:
         return user.organization_id
 
     @staticmethod
+    async def ensure_quota_available(user_id: PydanticObjectId) -> None:
+        """
+        Refuse an AI call up front when the organization has used up its allowance.
+
+        A call's cost is only known after the provider responds, so usage is charged afterwards
+        (see check_and_increment_usage). This is the one point where a call can be stopped
+        before it is paid for; every provider call must pass through it first.
+
+        Args:
+            user_id: User's MongoDB ObjectId (used to get organization)
+
+        Raises:
+            UsageLimitExceeded: If the organization is at or over its tier limit
+        """
+        organization_id = await UsageTracker.get_user_organization_id(user_id)
+        if not organization_id:
+            return
+
+        tier = await UsageTracker.get_organization_tier(organization_id)
+        if not tier or tier.usage is None:
+            return  # no tier or an unlimited one
+
+        usage = await UsageTracker.check_and_rollover_usage(organization_id)
+        if usage and usage.usage >= tier.usage:
+            raise UsageLimitExceeded(
+                f"Organization usage limit exceeded. "
+                f"Current: {usage.usage:.6f}, Limit: {tier.usage:.2f}. "
+                f"Usage will reset at {usage.reset_at.strftime('%Y-%m-%d %H:%M:%S UTC')}.",
+                reset_at=usage.reset_at
+            )
+
+    @staticmethod
     async def check_and_increment_usage(
         user_id: PydanticObjectId,
         cost: float,
         tier_id: Optional[PydanticObjectId] = None
     ) -> Optional[Usage]:
         """
-        Check if the organization has enough usage quota and atomically increment usage.
+        Record the cost of an AI call that has already been made.
 
-        Uses MongoDB's findOneAndUpdate with $inc for atomic increment to prevent race conditions.
-        Validates the limit BEFORE incrementing to ensure we don't exceed it.
+        The charge is always recorded, with an atomic $inc, even when it takes the organization
+        past its limit: the provider has been paid by the time this runs, and dropping the
+        charge would let an organization at its limit keep calling without ever being metered.
+        The limit itself is enforced before the call by ensure_quota_available(), so the most
+        an organization can overshoot is the cost of the calls in flight when it is reached.
 
         Args:
             user_id: User's MongoDB ObjectId (used to get organization)
@@ -229,10 +269,7 @@ class UsageTracker:
             tier_id: Optional tier ID
 
         Returns:
-            Updated Usage document
-
-        Raises:
-            UsageLimitExceeded: If the usage would exceed the organization's tier limit
+            Updated Usage document, or None if the user has no organization
         """
         # Get user's organization
         organization_id = await UsageTracker.get_user_organization_id(user_id)
@@ -240,43 +277,19 @@ class UsageTracker:
             # User has no organization - skip usage tracking
             return None
 
-        # Get or create usage document for organization
-        usage = await UsageTracker.get_or_create_usage(organization_id, tier_id)
+        # The window can be rolled over between reading it and charging it; charge the new one.
+        for _ in range(3):
+            usage = await UsageTracker.get_or_create_usage(organization_id, tier_id)
+            updated_usage = await Usage.find_one(
+                {"_id": usage.id}
+            ).update(
+                {"$inc": {"usage": cost}},
+                response_type=UpdateResponse.NEW_DOCUMENT
+            )
+            if updated_usage:
+                return updated_usage
 
-        # Get organization's tier limits
-        tier = await UsageTracker.get_organization_tier(organization_id)
-
-        current_usage = usage.usage
-
-        # Get limit from tier (None means unlimited)
-        limit = None
-        if tier:
-            limit = tier.usage
-
-        # Check if increment would exceed limit
-        if limit is not None:
-            new_usage = current_usage + cost
-            if new_usage > limit:
-                raise UsageLimitExceeded(
-                    f"Organization usage limit exceeded. "
-                    f"Current: {current_usage:.6f}, Requested: {cost:.6f}, Limit: {limit:.2f}. "
-                    f"Usage will reset at {usage.reset_at.strftime('%Y-%m-%d %H:%M:%S UTC')}.",
-                    reset_at=usage.reset_at
-                )
-
-        # Atomic increment using MongoDB's $inc operator
-        # This ensures thread-safety and prevents race conditions
-        updated_usage = await usage.find_one(
-            {"_id": usage.id}
-        ).update(
-            {"$inc": {"usage": cost}},
-            response_type="after"  # Return the updated document
-        )
-
-        if not updated_usage:
-            raise RuntimeError("Failed to update usage document")
-
-        return updated_usage
+        raise RuntimeError("Failed to update usage document")
 
     @staticmethod
     async def get_organization_usage_stats(organization_id: PydanticObjectId) -> Optional[dict]:

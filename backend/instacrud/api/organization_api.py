@@ -9,7 +9,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query, HTTPException
 from beanie import PydanticObjectId
 from loguru import logger
 
-from instacrud.api.api_utils import create_crud_router, role_required
+from instacrud.api.api_utils import _parse_filter, create_crud_router, role_required
 from instacrud.api.organization_dto import (
     ClientListItem, ConversationCreate, ContactListItem,
     Entity, Find, ProjectDocumentListItem, ProjectListItem,
@@ -57,13 +57,15 @@ async def list_conversations(
     query = {"user_id": user_ctx.user_id}
     if filters:
         try:
-            filter_dict = json.loads(filters)
-            # Convert UUID string fields to UUID objects for proper BSON matching
-            if "external_uuid" in filter_dict and isinstance(filter_dict["external_uuid"], str):
-                filter_dict["external_uuid"] = UUID(filter_dict["external_uuid"])
-            query = {"$and": [filter_dict, {"user_id": user_ctx.user_id}]}
+            raw_filter = json.loads(filters)
         except json.JSONDecodeError:
             raise HTTPException(400, "Invalid JSON in filters")
+        if not isinstance(raw_filter, dict):
+            raise HTTPException(400, "Filters must be a JSON object")
+        # Same operator allowlist as the generic CRUD lists ($where, $function, $regex and the
+        # like are rejected); it also converts *_uuid strings to UUIDs for BSON matching.
+        filter_dict = _parse_filter(raw_filter)
+        query = {"$and": [filter_dict, {"user_id": user_ctx.user_id}]}
     return await Conversation.find(query).sort("-last_message_at").skip(skip).limit(limit).to_list()
 
 
@@ -198,20 +200,15 @@ async def delete_conversation(
 
 router.include_router(conversation_router, prefix="/conversations", tags=["conversations"])
 
-# Standard CRUD routers
-router.include_router(create_crud_router(Client, list_projection=ClientListItem), prefix="/clients", tags=["clients"])
-router.include_router(create_crud_router(Project, list_projection=ProjectListItem), prefix="/projects", tags=["projects"])
-router.include_router(create_crud_router(ProjectDocument, list_projection=ProjectDocumentListItem), prefix="/documents", tags=["documents"])
-router.include_router(create_crud_router(Contact, list_projection=ContactListItem), prefix="/contacts", tags=["contacts"])
-router.include_router(create_crud_router(Address), prefix="/addresses", tags=["addresses"])
-
-# Example of an extra endpoint (beyond standard CRUD)
+# Example of an extra endpoint (beyond standard CRUD).
+# Fixed paths under a CRUD prefix must be registered before that prefix's router: routes match
+# in registration order, and "/projects/{item_id}" would otherwise capture "/projects/period".
 @router.get("/projects/period", response_model=List[Project])
 async def get_projects_period(
     start: datetime = Query(...),
     end: datetime = Query(...),
-    skip: int = 0,
-    limit: int = 10,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10, ge=1, le=500),
 ):
     return (
         await Project.find({"start_date": {"$gte": start, "$lte": end}})
@@ -220,6 +217,14 @@ async def get_projects_period(
         .limit(limit)
         .to_list()
     )
+
+
+# Standard CRUD routers
+router.include_router(create_crud_router(Client, list_projection=ClientListItem), prefix="/clients", tags=["clients"])
+router.include_router(create_crud_router(Project, list_projection=ProjectListItem), prefix="/projects", tags=["projects"])
+router.include_router(create_crud_router(ProjectDocument, list_projection=ProjectDocumentListItem), prefix="/documents", tags=["documents"])
+router.include_router(create_crud_router(Contact, list_projection=ContactListItem), prefix="/contacts", tags=["contacts"])
+router.include_router(create_crud_router(Address), prefix="/addresses", tags=["addresses"])
 
 
 # Models to search in and which fields to check

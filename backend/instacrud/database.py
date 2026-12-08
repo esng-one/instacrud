@@ -30,6 +30,10 @@ from instacrud.helpers.gcp_firebase_helper import (
 _current_db_id: ContextVar[str | None] = ContextVar('current_db_id', default=None)
 
 
+class DatabaseUnavailableError(ValueError):
+    """The database could not be reached. This is a server-side condition, never an auth failure."""
+
+
 def get_current_db_id() -> str | None:
     """Get the database ID for the current request."""
     return _current_db_id.get()
@@ -215,7 +219,7 @@ class DatabaseManager:
                         )
                         await asyncio.sleep(connect_delays[attempt])
                         continue
-                    raise ValueError(f"Cannot connect to database {db_id}: {e}")
+                    raise DatabaseUnavailableError(f"Cannot connect to database {db_id}: {e}")
 
             self._databases[db_id] = db
             self._last_access[db_id] = time.monotonic()

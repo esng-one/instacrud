@@ -52,11 +52,17 @@ class AiServiceClient(CompletionMixin, EmbeddingMixin, VisionMixin):
             self.mcp_client = McpClient(mcp_server_url, mcp_api_key)
 
     async def _check_tier_access(self) -> None:
-        """Check if the user has tier access to this model."""
+        """Check tier access to this model and, for metered calls, that usage quota remains.
+
+        Every provider call goes through here first, so this is where an organization that has
+        used up its allowance is refused before the call is paid for.
+        """
         if self._tier_checked or not self.user_id:
             return
 
         await UsageTracker.check_tier_access(self.user_id, self.ai_model.tier)
+        if self.track_usage:
+            await UsageTracker.ensure_quota_available(self.user_id)
         self._tier_checked = True
 
     @classmethod
