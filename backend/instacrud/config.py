@@ -141,12 +141,14 @@ class AppSettings(BaseSettings):
     # (Organization, User, AiModel, Tier, …).  False by default — even
     # ADMIN and ORG_ADMIN roles are blocked unless this is explicitly set.
     ALLOW_AI_SYSTEM_ACCESS: bool = False
-    # LLM-based tool-abuse guardrail. Set to an OpenAI model identifier (e.g.
-    # "gpt-5-mini") to enable a second-layer check after regex-based injection
-    # detection. When set, every high-risk tool call is classified by this model
-    # before execution; calls judged as scraping, enumeration, bulk-deletion, or
-    # DoS are blocked. Leave empty to disable (regex layer still active).
-    TOOLS_GUARDRAIL_MODEL: Optional[str] = "gpt-5-mini"
+    # LLM-based tool-abuse guardrail. Set to the model_identifier of a model in the
+    # AiModel collection (e.g. "gpt-6-luna") to enable a second-layer check after
+    # regex-based injection detection. When set, every high-risk tool call is
+    # classified by this model before execution; calls judged as scraping,
+    # enumeration, bulk-deletion, or DoS are blocked. An identifier that is not in
+    # the collection disables the check with a warning. Leave empty to disable
+    # (regex layer still active).
+    TOOLS_GUARDRAIL_MODEL: Optional[str] = "gpt-6-luna"
 
     # === Validators ===
     @field_validator("EMAIL_CARRIER")

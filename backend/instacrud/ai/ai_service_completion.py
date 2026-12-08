@@ -6,6 +6,19 @@ from instacrud.model.system_model import AiModel, AiServiceProvider
 from instacrud.config import settings
 from openai import AsyncOpenAI
 
+# Output cap sent to OpenAI-compatible third-party providers. The catalogue's max_tokens is the
+# model's window, and several DeepInfra-proxied models reject an output cap above their own limit
+# (Qwen3-Max 32768, Seed 2.0 Pro 131072) with a 400. 32k of output is ample for chat.
+PROXIED_OUTPUT_TOKEN_CAP = 32768
+
+
+def output_token_cap(ai_model: AiModel, default: int = 16000) -> int:
+    """The output-token cap to send for this model, clamped for proxied providers."""
+    cap = ai_model.max_tokens or default
+    if ai_model.service in (AiServiceProvider.DEEP_INFRA, AiServiceProvider.OLLAMA):
+        cap = min(cap, PROXIED_OUTPUT_TOKEN_CAP)
+    return cap
+
 
 class CompletionMixin:
     """Mixin providing completion-related methods for AiServiceClient."""
@@ -99,7 +112,7 @@ class CompletionMixin:
             stream_kwargs = {
                 "model": self.ai_model.model_identifier,
                 "stream": True,
-                max_tokens_key: self.ai_model.max_tokens or 16000,
+                max_tokens_key: output_token_cap(self.ai_model),
             }
 
             async for chunk in self._stream_and_parse_thinking_tags(openai_messages, stream_kwargs, client):
@@ -113,14 +126,9 @@ class CompletionMixin:
         """Get the appropriate OpenAI client and max_tokens key for reasoning."""
         if self.ai_model.service == AiServiceProvider.OPEN_AI:
             client = AsyncOpenAI()
-            model_id = self.ai_model.model_identifier.lower()
-            is_modern_model = (
-                "claude" in model_id or
-                "gpt-5" in model_id or
-                model_id.startswith("o1") or
-                model_id.startswith("o3")
-            )
-            max_tokens_key = "max_completion_tokens" if is_modern_model else "max_tokens"
+            # Reasoning models (GPT-5/GPT-6 series, o-series) reject max_tokens;
+            # every current OpenAI chat model accepts max_completion_tokens.
+            max_tokens_key = "max_completion_tokens"
 
         elif self.ai_model.service == AiServiceProvider.DEEP_INFRA:
             api_key = getattr(settings, "DEEP_INFRA_KEY", None)

@@ -26,6 +26,26 @@ TEST_ORG_CODE = f"ai_test_org_{_TS}"
 TEST_USER_EMAIL = f"ai_test_user_{_TS}@test.com"
 TEST_USER_PASSWORD = "testuser123"
 
+# Current catalogue models (backend/init/init_ai_models.py). A model that is in the catalogue but
+# missing from the database means the database was seeded from an older catalogue: that fails the
+# test instead of skipping it, so a stale seed cannot hide behind a green run.
+CHAT_MODEL = "gpt-6-luna"
+REASONING_MODEL = "gpt-6.1-terra"
+CLAUDE_MODEL = "claude-haiku-5-5"
+DEEPINFRA_MODEL = "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+IMAGE_MODEL = "black-forest-labs/FLUX-1-schnell"
+EMBEDDING_MODEL = "text-embedding-3-small"
+
+
+def _skip_if_unavailable(resp, model_id: str) -> None:
+    """Skip only for environment reasons: provider key not configured, or tier too low."""
+    assert resp.status_code != 404, f"{model_id} is in the catalogue but not in the database; re-seed AI models"
+    if resp.status_code == 503 and "not configured" in resp.text:
+        pytest.skip(f"Provider key for {model_id} not configured")
+    if resp.status_code == 403:
+        pytest.skip(f"Tier access denied for {model_id}")
+
+
 # Module-level cache for shared test state
 _cached_context: dict | None = None
 _setup_done = False
@@ -167,51 +187,40 @@ async def test_list_ai_models(ai_test_context):
 
 
 @pytest.mark.asyncio
-async def test_completion_gpt5_mini(ai_test_context):
-    """Test non-streaming completion with GPT-5 Mini."""
+async def test_completion_openai(ai_test_context):
+    """Test non-streaming completion with a current OpenAI model."""
     http_client = ai_test_context["http_client"]
     headers_user = ai_test_context["headers_user"]
 
     resp = await http_client.post("/api/v1/completion", json={
-        "model_id": "gpt-5-mini",
+        "model_id": CHAT_MODEL,
         "prompt": "What is 2+2? Answer with just the number.",
         "stream": False
     }, headers=headers_user, timeout=60.0)
 
-    if resp.status_code == 404:
-        pytest.skip("Model gpt-5-mini not found")
-    if resp.status_code == 500 and "API key" in resp.text:
-        pytest.skip("OpenAI API key not configured")
-    if resp.status_code == 403:
-        pytest.skip("Tier access denied - user tier too low")
-
+    _skip_if_unavailable(resp, CHAT_MODEL)
     assert resp.status_code == 200, f"Completion failed: {resp.text}"
     data = resp.json()
     assert "content" in data
     assert len(data["content"]) > 0
-    if "API key" in data["content"] or "No API key" in data["content"]:
-        pytest.skip("OpenAI API key not configured")
     assert "4" in data["content"], f"Expected '4' in response: {data['content']}"
 
 
 @pytest.mark.asyncio
 async def test_streaming_completion(ai_test_context):
-    """Test streaming completion with GPT-5 Mini."""
+    """Test streaming completion with a current OpenAI model."""
     http_client = ai_test_context["http_client"]
     headers_user = ai_test_context["headers_user"]
 
     async with http_client.stream("POST", "/api/v1/completion", json={
-        "model_id": "gpt-5-mini",
+        "model_id": CHAT_MODEL,
         "prompt": "Count from 1 to 5, one number per line.",
         "stream": True
     }, headers=headers_user, timeout=60.0) as resp:
 
-        if resp.status_code == 404:
-            pytest.skip("Model gpt-5-mini not found")
-        if resp.status_code == 500:
-            pytest.skip("Model streaming error or API key not configured")
-        if resp.status_code == 403:
-            pytest.skip("Tier access denied")
+        if resp.status_code != 200:
+            await resp.aread()
+        _skip_if_unavailable(resp, CHAT_MODEL)
 
         assert resp.status_code == 200, f"Streaming failed: {resp.status_code}"
 
@@ -221,35 +230,46 @@ async def test_streaming_completion(ai_test_context):
 
         full_response = "".join(chunks)
         assert len(full_response) > 0, "No streaming content received"
-        if "API key" in full_response or "No API key" in full_response:
-            pytest.skip("OpenAI API key not configured")
         assert any(str(i) in full_response for i in range(1, 6)), f"Expected numbers in response: {full_response}"
 
 
 @pytest.mark.asyncio
-async def test_completion_claude_sonnet(ai_test_context):
-    """Test completion with Claude Sonnet."""
+async def test_streaming_completion_with_reasoning(ai_test_context):
+    """Reasoning stream on a GPT-6 model: this path calls the OpenAI SDK directly, which rejects max_tokens."""
+    http_client = ai_test_context["http_client"]
+    headers_user = ai_test_context["headers_user"]
+
+    async with http_client.stream("POST", "/api/v1/completion", json={
+        "model_id": REASONING_MODEL,
+        "prompt": "What is 7 times 6? Answer with just the number.",
+        "stream": True,
+        "reasoning": True,
+    }, headers=headers_user, timeout=120.0) as resp:
+        if resp.status_code != 200:
+            await resp.aread()
+        _skip_if_unavailable(resp, REASONING_MODEL)
+        assert resp.status_code == 200, f"Reasoning stream failed: {resp.status_code}"
+        full_response = "".join([chunk async for chunk in resp.aiter_text()])
+
+    assert "42" in full_response, f"Expected '42' in response: {full_response[-400:]}"
+
+
+@pytest.mark.asyncio
+async def test_completion_claude(ai_test_context):
+    """Test completion with a current Claude model."""
     http_client = ai_test_context["http_client"]
     headers_user = ai_test_context["headers_user"]
 
     resp = await http_client.post("/api/v1/completion", json={
-        "model_id": "claude-sonnet-5-5",
+        "model_id": CLAUDE_MODEL,
         "prompt": "Say 'Hello' in French. Answer with just the French word.",
         "stream": False
     }, headers=headers_user, timeout=90.0)
 
-    if resp.status_code == 404:
-        pytest.skip("Model claude-sonnet-5-5 not found")
-    if resp.status_code == 500 and ("api_key" in resp.text.lower() or "authentication" in resp.text.lower()):
-        pytest.skip("Claude API key not configured")
-    if resp.status_code == 403:
-        pytest.skip("Tier access denied")
-
+    _skip_if_unavailable(resp, CLAUDE_MODEL)
     assert resp.status_code == 200, f"Claude completion failed: {resp.text}"
     data = resp.json()
     assert "content" in data
-    if "API key" in data["content"] or "No API key" in data["content"] or "authentication" in data["content"].lower():
-        pytest.skip("Claude API key not configured")
     assert "bonjour" in data["content"].lower(), f"Expected 'Bonjour' in response: {data['content']}"
 
 
@@ -276,26 +296,19 @@ async def test_image_generation_flux(ai_test_context):
     headers_user = ai_test_context["headers_user"]
 
     resp = await http_client.post("/api/v1/images/generate", json={
-        "model_id": "black-forest-labs/FLUX-1-schnell",
+        "model_id": IMAGE_MODEL,
         "prompt": "A simple red circle on a white background",
         "size": "512x512",
         "n": 1,
         "response_format": "url"
     }, headers=headers_user, timeout=120.0)
 
-    if resp.status_code == 404:
-        pytest.skip("Model FLUX-1-schnell not found")
-    if resp.status_code == 500 and ("API key" in resp.text or "DEEP_INFRA" in resp.text):
-        pytest.skip("DeepInfra API key not configured")
-    if resp.status_code == 403:
-        pytest.skip("Tier access denied")
+    _skip_if_unavailable(resp, IMAGE_MODEL)
 
     assert resp.status_code == 200, f"Image generation failed: {resp.text}"
     data = resp.json()
     assert "images" in data
     assert len(data["images"]) > 0
-    if isinstance(data["images"][0], str) and ("API key" in data["images"][0] or "error" in data["images"][0].lower()):
-        pytest.skip("DeepInfra API key not configured")
     if data.get("format") == "url":
         assert (
             data["images"][0].startswith("http")
@@ -310,22 +323,15 @@ async def test_embeddings(ai_test_context):
     headers_user = ai_test_context["headers_user"]
 
     resp = await http_client.post("/api/v1/embeddings", json={
-        "model_id": "text-embedding-3-small",
+        "model_id": EMBEDDING_MODEL,
         "text": "Hello, world!"
     }, headers=headers_user, timeout=60.0)
 
-    if resp.status_code == 404:
-        pytest.skip("Model text-embedding-3-small not found")
-    if resp.status_code == 500 and ("api_key" in resp.text.lower() or "API key" in resp.text):
-        pytest.skip("OpenAI API key not configured")
-    if resp.status_code == 403:
-        pytest.skip("Tier access denied")
+    _skip_if_unavailable(resp, EMBEDDING_MODEL)
 
     assert resp.status_code == 200, f"Embedding generation failed: {resp.text}"
     data = resp.json()
     assert "embeddings" in data
-    if not data["embeddings"] or (isinstance(data["embeddings"], list) and len(data["embeddings"]) == 0):
-        pytest.skip("Embedding generation returned empty - API key may not be configured")
     assert isinstance(data["embeddings"], list)
     assert len(data["embeddings"]) > 0
 
@@ -349,7 +355,7 @@ async def test_unauthorized_access(ai_test_context):
     http_client = ai_test_context["http_client"]
 
     resp = await http_client.post("/api/v1/completion", json={
-        "model_id": "gpt-5-mini",
+        "model_id": CHAT_MODEL,
         "prompt": "Test"
     }, timeout=30.0)
 
@@ -363,23 +369,16 @@ async def test_completion_deepinfra_llama(ai_test_context):
     headers_user = ai_test_context["headers_user"]
 
     resp = await http_client.post("/api/v1/completion", json={
-        "model_id": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+        "model_id": DEEPINFRA_MODEL,
         "prompt": "What is the capital of France? Answer in one word.",
         "stream": False
     }, headers=headers_user, timeout=90.0)
 
-    if resp.status_code == 404:
-        pytest.skip("Model LLaMA 3.1 8B not found")
-    if resp.status_code == 500 and ("api_key" in resp.text.lower() or "not configured" in resp.text.lower() or "401" in resp.text or "DEEP_INFRA" in resp.text):
-        pytest.skip("DeepInfra API key not configured")
-    if resp.status_code == 403:
-        pytest.skip("Tier access denied")
+    _skip_if_unavailable(resp, DEEPINFRA_MODEL)
 
     assert resp.status_code == 200, f"LLaMA completion failed: {resp.text}"
     data = resp.json()
     assert "content" in data
-    if "API key" in data["content"] or "No API key" in data["content"] or "DEEP_INFRA" in data["content"]:
-        pytest.skip("DeepInfra API key not configured")
     assert "paris" in data["content"].lower(), f"Expected 'Paris' in response: {data['content']}"
 
 

@@ -194,7 +194,7 @@ await run_agent(
 )
 ```
 
-`AiServiceClient` resolves the underlying LangChain model (`client.model`) from the `AiModel` record in the database, so the loop above works with any configured provider — OpenAI, Anthropic, DeepInfra, or Ollama — without any code changes. To target a specific model, use `AiModel.find_one(AiModel.model_identifier == "gpt-5-mini")` or `AiServiceClient.from_id(model_id)` instead. For the raw Anthropic SDK (no LangChain), use `to_anthropic_tool` and handle `stop_reason == "tool_use"` manually, as shown in `_anthr_tool_loop` in the test file.
+`AiServiceClient` resolves the underlying LangChain model (`client.model`) from the `AiModel` record in the database, so the loop above works with any configured provider — OpenAI, Anthropic, DeepInfra, or Ollama — without any code changes. To target a specific model, use `AiModel.find_one(AiModel.model_identifier == "gpt-6-luna")` or `AiServiceClient.from_id(model_id)` instead. For the raw Anthropic SDK (no LangChain), use `to_anthropic_tool` and handle `stop_reason == "tool_use"` manually, as shown in `_anthr_tool_loop` in the test file.
 
 ---
 
@@ -239,11 +239,11 @@ These run recursively on nested structures up to a configurable depth.
 | `EMPTY_PATCH` | Updates with no mutable fields |
 | `CROSS_DUMP` | `crud_list("Conversation")` without a filter |
 
-**Stage 2 — LLM classification (optional):** When `TOOLS_GUARDRAIL_MODEL` is set to a model identifier (e.g. `"gpt-5-mini"`), every call that passes Stage 1 is reviewed by the model, which returns `ALLOW` or `BLOCK` with a cited rule. Stage 2 fails open — a transient API error logs a warning but does not block legitimate traffic.
+**Stage 2 — LLM classification (optional):** When `TOOLS_GUARDRAIL_MODEL` is set to a model identifier (e.g. `"gpt-6-luna"`), every call that passes Stage 1 is reviewed by the model, which returns `ALLOW` or `BLOCK` with a cited rule. Stage 2 fails open — a transient API error logs a warning but does not block legitimate traffic.
 
 ```env
 # .env
-TOOLS_GUARDRAIL_MODEL="gpt-5-mini"   # leave empty to disable Stage 2
+TOOLS_GUARDRAIL_MODEL="gpt-6-luna"   # leave empty to disable Stage 2
 ```
 
 The guardrail uses the same provider-agnostic `AiServiceClient` as the rest of the framework — it works with OpenAI, Anthropic, DeepInfra, or [Ollama](../getting-started/ollama-local-ai.md) equally well.

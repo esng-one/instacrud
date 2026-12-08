@@ -768,8 +768,9 @@ _tools_cached_context: dict | None = None
 _tools_setup_done = False
 _tools_use_count = 0
 
-_CLAUDE_HAIKU = "claude-haiku-4-5-20251001"
-_GPT_MINI = "gpt-5-mini"
+# Current small models; neither accepts a temperature override.
+_CLAUDE_HAIKU = "claude-haiku-5-5"
+_GPT_SMALL = "gpt-6-luna"
 
 _CRUD_TS = str(int(time.time()))
 _CRUD_PREFIX = f"crudtest_{_CRUD_TS}"
@@ -909,7 +910,9 @@ async def _lc_tool_loop(llm, prompt: str, tools, org_id: str, max_iter: int = 10
         messages.append(response)
 
         if not getattr(response, "tool_calls", None):
-            return response.content, called
+            # GPT-6 (Responses API) and Claude 5.x return content blocks; compare on the visible text
+            from instacrud.ai.ai_service_completion import CompletionMixin
+            return CompletionMixin._content_to_text(response.content), called
 
         for tc in response.tool_calls:
             called.append(tc["name"])
@@ -997,10 +1000,12 @@ async def _oai_tool_loop(prompt: str, tools, org_id: str, max_iter: int = 10):
     for _ in range(max_iter):
         await init_org_db(org_id)
         resp = await client.chat.completions.create(
-            model=_GPT_MINI,
+            model=_GPT_SMALL,
             tools=oai_tools,
             messages=messages,
             max_completion_tokens=1024,
+            # Chat Completions accepts function tools on GPT-6 models only with reasoning off
+            reasoning_effort="none",
         )
         msg = resp.choices[0].message
         messages.append(msg.model_dump(exclude_unset=True))
@@ -1061,7 +1066,7 @@ async def test_crud_tools_langchain_claude(tools_test_context):
     code = f"{_CRUD_PREFIX}_lc_claude"
 
     try:
-        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=4096, temperature=0)
+        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=4096)
     except Exception as exc:
         pytest.skip(f"Cannot init ChatAnthropic: {exc}")
 
@@ -1107,7 +1112,7 @@ async def test_crud_tools_langchain_openai(tools_test_context):
     code = f"{_CRUD_PREFIX}_lc_oai"
 
     try:
-        llm = ChatOpenAI(model=_GPT_MINI, temperature=0)
+        llm = ChatOpenAI(model=_GPT_SMALL)
     except Exception as exc:
         pytest.skip(f"Cannot init ChatOpenAI: {exc}")
 
@@ -1221,7 +1226,7 @@ async def test_conversations_tools_langchain_claude(tools_test_context):
     conv_title = f"{_CRUD_PREFIX}_conv_claude"
 
     try:
-        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=4096, temperature=0)
+        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=4096)
     except Exception as exc:
         pytest.skip(f"Cannot init ChatAnthropic: {exc}")
 
@@ -1279,7 +1284,7 @@ async def test_find_entities_tool_langchain_openai(tools_test_context):
         raise exc
 
     try:
-        llm = ChatOpenAI(model=_GPT_MINI, temperature=0)
+        llm = ChatOpenAI(model=_GPT_SMALL)
     except Exception as exc:
         current_user_context.reset(token)
         pytest.skip(f"Cannot init ChatOpenAI: {exc}")
@@ -1334,7 +1339,7 @@ async def test_project_date_shift_smart(tools_test_context):
         raise exc
 
     try:
-        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=2048, temperature=0)
+        llm = ChatAnthropic(model=_CLAUDE_HAIKU, max_tokens=2048)
     except Exception as exc:
         current_user_context.reset(token)
         pytest.skip(f"Cannot init ChatAnthropic: {exc}")
@@ -1397,7 +1402,7 @@ async def test_client_rename_smart(tools_test_context):
         raise exc
 
     try:
-        llm = ChatOpenAI(model=_GPT_MINI, temperature=0)
+        llm = ChatOpenAI(model=_GPT_SMALL)
     except Exception as exc:
         current_user_context.reset(token)
         pytest.skip(f"Cannot init ChatOpenAI: {exc}")

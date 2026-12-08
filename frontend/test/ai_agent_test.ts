@@ -16,7 +16,7 @@ import {
   deleteOrg,
   type TestContext
 } from './helpers';
-import { TEST_CREDENTIALS } from './config';
+import { TEST_CREDENTIALS, TEST_MODELS } from './config';
 
 describe('AI Agent Tests', () => {
   let context: TestContext;
@@ -64,7 +64,7 @@ describe('AI Agent Tests', () => {
     }
 
     const orgs = await getOrgsResponse.json();
-    const createdOrg = orgs.find((org: any) => org.code === TEST_ORG_CODE);
+    const createdOrg = orgs.find((org: { code: string; _id?: string; id?: string }) => org.code === TEST_ORG_CODE);
 
     if (!createdOrg) {
       throw new Error(`Could not find created organization with code ${TEST_ORG_CODE}`);
@@ -106,7 +106,7 @@ describe('AI Agent Tests', () => {
         method: 'POST',
         headers: userHeaders,
         body: JSON.stringify({
-          model_id: 'gpt-3.5-turbo',
+          model_id: TEST_MODELS.chat,
           prompt: 'Say hello in exactly 3 words',
           max_tokens: 100,
         }),
@@ -118,8 +118,8 @@ describe('AI Agent Tests', () => {
         expect(typeof data.content).toBe('string');
         expect(data.content.length).toBeGreaterThan(0);
       } else {
-        // Model not configured or API key not available - that's OK in non-live mode
-        expect([400, 404, 422, 500, 503]).toContain(response.status);
+        // Model not seeded (404), provider unavailable (502) or key not configured (503)
+        expect([400, 404, 422, 502, 503]).toContain(response.status);
       }
     }, 30000);
 
@@ -130,7 +130,7 @@ describe('AI Agent Tests', () => {
         method: 'POST',
         headers: userHeaders,
         body: JSON.stringify({
-          model_id: 'gpt-3.5-turbo',
+          model_id: TEST_MODELS.chat,
           prompt: 'Count from 1 to 5',
           max_tokens: 100,
           stream: true,
@@ -153,8 +153,8 @@ describe('AI Agent Tests', () => {
         }
         // Non-streaming response is also acceptable (model may not support streaming)
       } else {
-        // Model not configured or API key not available - that's OK in non-live mode
-        expect([400, 404, 422, 500, 503]).toContain(response.status);
+        // Model not seeded (404), provider unavailable (502) or key not configured (503)
+        expect([400, 404, 422, 502, 503]).toContain(response.status);
       }
     }, 30000);
 
@@ -163,7 +163,7 @@ describe('AI Agent Tests', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model_id: 'gpt-3.5-turbo',
+          model_id: TEST_MODELS.chat,
           prompt: 'Test prompt',
           max_tokens: 100,
         }),
@@ -714,7 +714,7 @@ describe('AI Agent Tests', () => {
         method: 'POST',
         headers: userHeaders,
         body: JSON.stringify({
-          model_id: 'gpt-3.5-turbo',
+          model_id: TEST_MODELS.chat,
           // Missing required 'prompt' field
           max_tokens: 100,
         }),
@@ -732,7 +732,7 @@ describe('AI Agent Tests', () => {
         method: 'POST',
         headers: userHeaders,
         body: JSON.stringify({
-          model_id: 'gpt-3.5-turbo',
+          model_id: TEST_MODELS.chat,
           prompt: longPrompt,
           max_tokens: 100,
         }),
@@ -804,7 +804,7 @@ describe('Conversation Multi-Round Sync (image-gen message loss)', () => {
     const listResp = await fetch(`${apiUrl}/conversations?skip=0&limit=1&filters=${filtersParam}`, {
       headers: userHeaders,
     });
-    const list: any[] = await listResp.json();
+    const list: { _id: string; last_message_at?: string; messages?: unknown[] }[] = await listResp.json();
     log(`GET by uuid=${uuid.slice(0, 8)}...`, {
       found: list.length,
       serverMsgCount: list[0]?.messages?.length,

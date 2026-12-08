@@ -28,6 +28,14 @@ class EmbeddingMixin:
                 openai_api_base="https://api.deepinfra.com/v1/openai",
                 check_embedding_ctx_length=False
             )
+        elif self.ai_model.service == AiServiceProvider.OLLAMA:
+            # Ollama serves an OpenAI-compatible /v1/embeddings; send raw text, not tiktoken ids.
+            return OpenAIEmbeddings(
+                model=self.ai_model.model_identifier,
+                openai_api_key="ollama",
+                openai_api_base=getattr(settings, "OLLAMA_BASE_URL", "http://localhost:11434/v1"),
+                check_embedding_ctx_length=False
+            )
         else:
             raise ValueError(f"Unsupported AI service for embeddings: {self.ai_model.service}")
 

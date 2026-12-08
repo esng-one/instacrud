@@ -9,7 +9,7 @@ from instacrud.config import settings
 from instacrud.ai.mcp_client import McpClient, McpTool
 from instacrud.ai.usage_tracker import UsageTracker
 
-from instacrud.ai.ai_service_completion import CompletionMixin
+from instacrud.ai.ai_service_completion import CompletionMixin, output_token_cap
 from instacrud.ai.ai_service_embedding import EmbeddingMixin, get_default_embedding_model, calculate_content_embedding
 from instacrud.ai.ai_service_vision import VisionMixin, download_image_as_base64
 
@@ -76,25 +76,11 @@ class AiServiceClient(CompletionMixin, EmbeddingMixin, VisionMixin):
             kwargs["temperature"] = self.ai_model.temperature
 
         if self.ai_model.max_tokens is not None:
-            max_tok = self.ai_model.max_tokens
-            # max_tokens is the output cap. Some OpenAI-compatible providers
-            # (notably DeepInfra-proxied Qwen/ByteDance/Moonshot) reject an output
-            # cap above their limit (e.g. Qwen3-Max caps at 32768) with a 400, so
-            # clamp it for those services — 32k output is ample for chat.
-            if self.ai_model.service in (AiServiceProvider.DEEP_INFRA, AiServiceProvider.OLLAMA):
-                max_tok = min(max_tok, 32768)
-            model_id = self.ai_model.model_identifier.lower()
+            max_tok = output_token_cap(self.ai_model)
             if self.ai_model.service == AiServiceProvider.OPEN_AI:
-                use_max_completion_tokens = (
-                    "claude" in model_id or
-                    "gpt-5" in model_id or
-                    model_id.startswith("o1") or
-                    model_id.startswith("o3")
-                )
-                if use_max_completion_tokens:
-                    kwargs["max_completion_tokens"] = max_tok
-                else:
-                    kwargs["max_tokens"] = max_tok
+                # Current OpenAI chat models all accept max_completion_tokens, and the
+                # reasoning ones (GPT-5/GPT-6 series, o-series) reject max_tokens.
+                kwargs["max_completion_tokens"] = max_tok
             else:
                 kwargs["max_tokens"] = max_tok
 
@@ -238,12 +224,13 @@ class AiServiceClient(CompletionMixin, EmbeddingMixin, VisionMixin):
             response = await model_with_tools.ainvoke(conversation_messages)
 
             if not hasattr(response, 'tool_calls') or not response.tool_calls:
-                return response.content
+                return self._content_to_text(response.content)
 
             if not auto_execute_tools:
-                return response.content
+                return self._content_to_text(response.content)
 
-            conversation_messages.append(AIMessage(content=response.content, tool_calls=response.tool_calls))
+            # Keep the provider's message as returned: the Responses API needs its item ids next turn
+            conversation_messages.append(response)
 
             for tool_call in response.tool_calls:
                 tool_name = tool_call["name"]
@@ -261,7 +248,7 @@ class AiServiceClient(CompletionMixin, EmbeddingMixin, VisionMixin):
             iteration += 1
 
         final_response = await self.model.ainvoke(conversation_messages)
-        return final_response.content
+        return self._content_to_text(final_response.content)
 
     async def get_mcp_resources(self) -> List[Dict[str, Any]]:
         """Get available resources from the MCP server."""

@@ -14,6 +14,11 @@ export const TEST_CREDENTIALS = {
   },
 };
 
+// Models from the seed catalogue (backend/init/init_ai_models.py) used by live API tests.
+export const TEST_MODELS = {
+  chat: 'gpt-6-luna',
+} as const;
+
 export const TEST_CONFIG = {
   // Default timeout for integration tests
   timeout: 30000,

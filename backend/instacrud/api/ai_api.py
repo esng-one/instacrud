@@ -1,9 +1,12 @@
 # api/ai_api.py
 
-from typing import Annotated, List
+from typing import Annotated, AsyncIterator, List, Optional
 import base64
+import anthropic
+import openai
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from loguru import logger
 from instacrud.api.api_utils import role_required
 from instacrud.api.rate_limiter import limiter, AI_RATE_LIMIT, get_user_identifier
 from instacrud.api.ai_dto import (
@@ -30,6 +33,64 @@ from instacrud.model.system_model import AiModel, Role
 from instacrud.context import current_user_context
 
 router = APIRouter()
+
+
+def provider_error(action: str, exc: Exception) -> HTTPException:
+    """Translate an AI provider failure into an honest status without leaking provider details.
+
+    The provider's own message can carry account identifiers, so it is logged, not returned.
+    """
+    if isinstance(exc, (openai.APITimeoutError, anthropic.APITimeoutError)):
+        status, reason = 504, "the AI provider timed out"
+    elif isinstance(exc, (openai.APIConnectionError, anthropic.APIConnectionError)):
+        status, reason = 502, "the AI provider could not be reached"
+    elif isinstance(exc, (openai.APIStatusError, anthropic.APIStatusError)):
+        upstream = exc.status_code
+        if upstream in (400, 413, 422):
+            status, reason = 400, "the AI provider rejected the request"
+        elif upstream in (401, 403):
+            status, reason = 502, "the AI provider rejected the configured credentials"
+        elif upstream == 404:
+            status, reason = 502, "the AI provider no longer serves this model"
+        elif upstream == 429:
+            status, reason = 503, "the AI provider is rate limiting requests; try again shortly"
+        else:
+            status, reason = 502, "the AI provider returned an error"
+    elif isinstance(exc, (openai.OpenAIError, anthropic.AnthropicError)):
+        # Raised before any request is sent, e.g. when the provider API key is not set.
+        status, reason = 503, "the AI provider is not configured"
+    else:
+        status, reason = 500, "an internal error occurred"
+    logger.error(f"{action} failed ({status}): {type(exc).__name__}: {exc}")
+    return HTTPException(status_code=status, detail=f"{action} failed: {reason}")
+
+
+STREAM_INTERRUPTED = "\n\n[The AI provider stopped responding before the answer was complete.]"
+
+
+async def prime_stream(chunks: AsyncIterator[str]) -> tuple[Optional[str], AsyncIterator[str]]:
+    """Pull the first chunk before the response starts.
+
+    Provider failures (bad parameters, retired model, missing key) almost always happen before the
+    first token; raising here lets the endpoint answer with a real status instead of an empty 200.
+    """
+    iterator = chunks.__aiter__()
+    try:
+        return await iterator.__anext__(), iterator
+    except StopAsyncIteration:
+        return None, iterator
+
+
+async def relay_stream(first: Optional[str], rest: AsyncIterator[str], action: str) -> AsyncIterator[str]:
+    """Yield a primed stream; a failure after output has started is marked in the text, not dropped."""
+    if first is not None:
+        yield first
+    try:
+        async for chunk in rest:
+            yield chunk
+    except Exception as exc:  # the status line is already sent, so say so in the body
+        logger.error(f"{action} stream interrupted: {type(exc).__name__}: {exc}")
+        yield STREAM_INTERRUPTED
 
 
 # ------------------------------
@@ -68,10 +129,12 @@ async def create_completion(
         await client._check_tier_access()
 
         if data.stream:
+            first, rest = await prime_stream(client.get_completion_streaming(data.prompt, reasoning=data.reasoning))
+
             async def generate():
                 total_content = ""
                 try:
-                    async for chunk in client.get_completion_streaming(data.prompt, reasoning=data.reasoning):
+                    async for chunk in relay_stream(first, rest, "Completion"):
                         total_content += chunk
                         yield chunk
                 finally:
@@ -110,7 +173,7 @@ async def create_completion(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Completion failed: {str(e)}")
+        raise provider_error("Completion", e)
 
 
 @router.post("/chat", response_model=CompletionResponse, tags=["ai"])
@@ -219,7 +282,8 @@ async def create_chat(
                 response = await bound.ainvoke(messages)
                 messages.append(response)
 
-                response_text = response.content if isinstance(response.content, str) else str(response.content)
+                # GPT-6 (Responses API) and Claude 5.x return content blocks; keep only the visible text
+                response_text = client._content_to_text(response.content)
                 total_output_chars += len(response_text)
 
                 if not getattr(response, "tool_calls", None):
@@ -263,10 +327,12 @@ async def create_chat(
 
         # No tools — regular streaming/non-streaming completion with optional system message
         if data.stream:
+            first, rest = await prime_stream(client.get_completion_streaming(messages, reasoning=data.reasoning))
+
             async def generate():
                 total_content = ""
                 try:
-                    async for chunk in client.get_completion_streaming(messages, reasoning=data.reasoning):
+                    async for chunk in relay_stream(first, rest, "Chat"):
                         total_content += chunk
                         yield chunk
                 finally:
@@ -299,7 +365,7 @@ async def create_chat(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
+        raise provider_error("Chat", e)
 
 
 @router.post("/completion/image", response_model=CompletionResponse, tags=["ai"])
@@ -343,18 +409,15 @@ async def create_completion_with_image(
                 raise HTTPException(status_code=400, detail=f"Invalid base64 image data: {str(e)}")
 
         if data.stream:
-            async def generate():
-                async for chunk in client.get_completion_with_image_streaming(
-                    text=data.prompt,
-                    image_url=data.image_url,
-                    image_data=image_data_bytes,
-                    image_media_type=data.image_media_type,
-                    image_detail=data.image_detail,
-                    reasoning=data.reasoning
-                ):
-                    yield chunk
-
-            return StreamingResponse(generate(), media_type="text/plain")
+            first, rest = await prime_stream(client.get_completion_with_image_streaming(
+                text=data.prompt,
+                image_url=data.image_url,
+                image_data=image_data_bytes,
+                image_media_type=data.image_media_type,
+                image_detail=data.image_detail,
+                reasoning=data.reasoning
+            ))
+            return StreamingResponse(relay_stream(first, rest, "Image completion"), media_type="text/plain")
         else:
             content = await client.get_completion_with_image(
                 text=data.prompt,
@@ -372,7 +435,7 @@ async def create_completion_with_image(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Image completion failed: {str(e)}")
+        raise provider_error("Image completion", e)
 
 
 # ------------------------------
@@ -416,7 +479,7 @@ async def create_embeddings(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Embedding generation failed: {str(e)}")
+        raise provider_error("Embedding generation", e)
 
 
 # ------------------------------
@@ -492,7 +555,7 @@ async def generate_images(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Image generation failed: {str(e)}")
+        raise provider_error("Image generation", e)
 
 
 # ------------------------------
@@ -549,7 +612,7 @@ async def create_mcp_completion(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"MCP completion failed: {str(e)}")
+        raise provider_error("MCP completion", e)
 
 
 @router.post("/mcp/tools", response_model=McpToolsResponse, tags=["ai", "mcp"])
