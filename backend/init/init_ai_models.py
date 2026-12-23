@@ -45,7 +45,7 @@ TIERS = [
 #   icon              – URL or path to the provider logo displayed in the UI
 #   params            – (optional) Extra provider-specific settings, e.g. image resolution options
 #
-# Prices validated against provider pricing pages on 2026-12-07. Credits recomputed from
+# Prices validated against provider pricing pages on 2026-12-22. Credits recomputed from
 # those prices with the formula above.
 # -------------------------------------------------------------------
 ICON_OPENAI = "/icons/openai.svg"
@@ -58,8 +58,8 @@ AI_MODELS = [
     # Note: GPT-5 and GPT-6 series models do NOT support the temperature parameter.
     {
         "service": AiServiceProvider.OPEN_AI,
-        "name": "GPT-6.2 Astra",
-        "model_identifier": "gpt-6.2-astra",
+        "name": "GPT-6.3 Astra",
+        "model_identifier": "gpt-6.3-astra",
         "max_tokens": 128000,
         "credits": 720,
         "input_tokens_cost": 8.0,
@@ -238,8 +238,8 @@ AI_MODELS = [
     },
     {
         "service": AiServiceProvider.CLAUDE,
-        "name": "Claude 5.5 Sonnet",
-        "model_identifier": "claude-sonnet-5-5",
+        "name": "Claude 5.6 Sonnet",
+        "model_identifier": "claude-sonnet-5-6",
         "max_tokens": 128000,
         "credits": 180,
         "input_tokens_cost": 2.0,
@@ -256,8 +256,8 @@ AI_MODELS = [
     },
     {
         "service": AiServiceProvider.CLAUDE,
-        "name": "Claude 5.5 Opus",
-        "model_identifier": "claude-opus-5-5",
+        "name": "Claude 5.6 Opus",
+        "model_identifier": "claude-opus-5-6",
         "max_tokens": 128000,
         "credits": 360,
         "input_tokens_cost": 4.0,
@@ -737,10 +737,10 @@ AI_MODELS = [
     },
     {
         "service": AiServiceProvider.DEEP_INFRA,
-        "name": "FLUX 2 Dev",
-        "model_identifier": "black-forest-labs/FLUX-2-dev",
-        "credits": 100,
-        "input_tokens_cost": 0.01,
+        "name": "FLUX 2 Pro",
+        "model_identifier": "black-forest-labs/FLUX-2-pro",
+        "credits": 150,
+        "input_tokens_cost": 0.015,
         "output_tokens_cost": 0.0,
         "completion": False,
         "embedding": False,
@@ -759,32 +759,10 @@ AI_MODELS = [
     },
     {
         "service": AiServiceProvider.DEEP_INFRA,
-        "name": "FLUX 1 Dev",
-        "model_identifier": "black-forest-labs/FLUX-1-dev",
-        "credits": 90,
-        "input_tokens_cost": 0.009,
-        "output_tokens_cost": 0.0,
-        "completion": False,
-        "embedding": False,
-        "image_completion": False,
-        "image_generation": True,
-        "reasoning": False,
-        "enabled": True,
-        "rank": 30,
-        "params": {
-            "default_resolution": "1024x1024",
-            "supported_resolutions": ["any"],
-            "max_resolution": "1440x1440"
-        },
-        "tier": 5,
-        "icon": ICON_DEEPINFRA,
-    },
-    {
-        "service": AiServiceProvider.DEEP_INFRA,
-        "name": "FLUX 1 Schnell",
-        "model_identifier": "black-forest-labs/FLUX-1-schnell",
-        "credits": 20,
-        "input_tokens_cost": 0.002,
+        "name": "FLUX 2 Klein 9B",
+        "model_identifier": "black-forest-labs/FLUX-2-klein-9b",
+        "credits": 150,
+        "input_tokens_cost": 0.015,
         "output_tokens_cost": 0.0,
         "completion": False,
         "embedding": False,
@@ -845,10 +823,10 @@ AI_MODELS = [
     },
     {
         "service": AiServiceProvider.DEEP_INFRA,
-        "name": "Seedream 4",
-        "model_identifier": "ByteDance/Seedream-4",
-        "credits": 400,
-        "input_tokens_cost": 0.04,
+        "name": "Seedream 5.5",
+        "model_identifier": "ByteDance/Seedream-5.5",
+        "credits": 230,
+        "input_tokens_cost": 0.023,
         "output_tokens_cost": 0.0,
         "completion": False,
         "embedding": False,
@@ -859,7 +837,8 @@ AI_MODELS = [
         "rank": 55,
         "params": {
             "default_resolution": "1024x1024",
-            "supported_resolutions": ["1024x1024","1728x3072","2048x2048","2304x4096","3072x1728","3840x1600","4096x2304","4096x4096"],
+            # $0.023 up to 1.5K, more above; the credit is for the 1024x1024 default
+            "supported_resolutions": ["1024x1024", "1536x1536", "2048x2048", "1152x2048", "2048x1152", "2880x2880"],
         },
         "tier": 5,
         "icon": ICON_DEEPINFRA,

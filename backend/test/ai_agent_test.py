@@ -33,7 +33,7 @@ CHAT_MODEL = "gpt-6-luna"
 REASONING_MODEL = "gpt-6.1-terra"
 CLAUDE_MODEL = "claude-haiku-5-5"
 DEEPINFRA_MODEL = "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
-IMAGE_MODEL = "black-forest-labs/FLUX-1-schnell"
+IMAGE_MODEL = "black-forest-labs/FLUX-2-klein-9b"
 EMBEDDING_MODEL = "text-embedding-3-small"
 
 

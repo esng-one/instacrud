@@ -124,6 +124,60 @@ async def test_deepinfra_reasoning_stream_sends_clamped_cap(identifier, monkeypa
     assert sent["max_tokens"] == 32768
 
 
+def _event(kind, **fields):
+    from types import SimpleNamespace
+    return SimpleNamespace(type=kind, **{k: SimpleNamespace(**v) if isinstance(v, dict) else v
+                                         for k, v in fields.items()})
+
+
+async def test_claude_reasoning_stream_asks_for_visible_thinking_and_skips_empty_blocks(monkeypatch):
+    # Claude 5.x omits thinking text unless display is "summarized", and may still send an empty
+    # thinking block; neither may turn into an empty reasoning section in the chat.
+    sent = []
+    events = [
+        _event("content_block_start", content_block={"type": "thinking"}),
+        _event("content_block_delta", delta={"thinking": ""}),
+        _event("content_block_stop"),
+        _event("content_block_start", content_block={"type": "thinking"}),
+        _event("content_block_delta", delta={"thinking": "Weighing it up."}),
+        _event("content_block_stop"),
+        _event("content_block_start", content_block={"type": "text"}),
+        _event("content_block_delta", delta={"text": "391"}),
+        _event("content_block_stop"),
+    ]
+
+    class FakeStream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def __aiter__(self):
+            async def gen():
+                for e in events:
+                    yield e
+            return gen()
+
+    class FakeAnthropic:
+        def __init__(self, *args, **kwargs):
+            self.messages = self
+
+        def stream(self, **kwargs):
+            sent.append(kwargs)
+            return FakeStream()
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeAnthropic)
+    client = AiServiceClient.__new__(AiServiceClient)
+    client.ai_model = AiModel.model_construct(service=AiServiceProvider.CLAUDE, model_identifier="claude-test",
+                                              max_tokens=128000, reasoning=True)
+
+    out = [c async for c in client._stream_with_claude_thinking([HumanMessage(content="17*23?")])]
+
+    assert sent[0]["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert "".join(out) == "[REASONING]Weighing it up.[/REASONING]391"
+
+
 @pytest.fixture
 async def admin_headers(http_client, test_mode):
     if test_mode != "mock":

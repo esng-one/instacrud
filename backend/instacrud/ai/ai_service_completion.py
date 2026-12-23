@@ -195,7 +195,10 @@ class CompletionMixin:
         # Newer Claude models (5.x, Opus 4.6+) use adaptive thinking + an effort
         # setting; older ones (e.g. Haiku 4.5) use the enabled+budget form. Try
         # adaptive first and fall back to enabled on the "not supported" 400.
+        # On Claude 5.x the thinking text is omitted unless display is "summarized".
         configs = [
+            {**base_kwargs, "thinking": {"type": "adaptive", "display": "summarized"},
+             "output_config": {"effort": "high"}},
             {**base_kwargs, "thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}},
             {**base_kwargs, "thinking": {"type": "enabled", "budget_tokens": thinking_budget}},
         ]
@@ -203,20 +206,24 @@ class CompletionMixin:
             yielded = False
             try:
                 async with client.messages.stream(**stream_kwargs) as stream:
+                    # A reasoning section is opened only once a thinking block has text,
+                    # so a block the model leaves empty never shows up as an empty section.
                     in_thinking = False
+                    opened = False
                     async for event in stream:
                         if event.type == 'content_block_start' and event.content_block.type == 'thinking':
                             in_thinking = True
-                            yield "[REASONING]"; yielded = True
-                        elif event.type == 'content_block_start' and event.content_block.type == 'text':
-                            if in_thinking:
-                                yield "[/REASONING]"; in_thinking = False; yielded = True
                         elif event.type == 'content_block_delta' and hasattr(event.delta, 'thinking'):
-                            yield event.delta.thinking; yielded = True
+                            if event.delta.thinking:
+                                if not opened:
+                                    yield "[REASONING]"; opened = True
+                                yield event.delta.thinking; yielded = True
                         elif event.type == 'content_block_delta' and hasattr(event.delta, 'text'):
                             yield event.delta.text; yielded = True
                         elif event.type == 'content_block_stop' and in_thinking:
-                            yield "[/REASONING]"; in_thinking = False; yielded = True
+                            if opened:
+                                yield "[/REASONING]"
+                            in_thinking = False; opened = False
                 return
             except BadRequestError:
                 if not yielded and i < len(configs) - 1:
